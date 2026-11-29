@@ -1,12 +1,14 @@
-"""Button platform: a single "Brew" button driving the brew control panel.
+"""Button platform: the brew panel's Brew button + per-drink brew buttons.
 
-Pressing the button PHYSICALLY brews a drink. It reads the machine-wide
-``coordinator.brew_selection`` (product plus optional recipe parameters staged
-by the brew selects), builds the bare recipe blob from the product's
-definition via the ``jura_connect`` library — a ``None`` parameter falls back
-to that product's XML default — and dispatches it through
-``coordinator.run_brew``, which follows the ``@TV:`` progress stream until
-the machine reports ``ENJOY``.
+Pressing a button PHYSICALLY brews a drink. The panel button reads the
+machine-wide ``coordinator.brew_selection`` (product plus optional recipe
+parameters staged by the brew selects); each per-drink button instead brews
+its own product with that product's saved prefs (``coordinator.brew_prefs``,
+the values the brew selects remember per product). Both build the bare recipe
+blob from the product's definition via the ``jura_connect`` library — a
+``None`` parameter falls back to that product's XML default — and dispatch it
+through ``coordinator.run_brew``, which follows the ``@TV:`` progress stream
+until the machine reports ``ENJOY``.
 """
 
 from __future__ import annotations
@@ -25,8 +27,10 @@ from jura_connect import (
     KIND_MILK_FOAM_AMOUNT,
     KIND_TEMPERATURE,
     KIND_WATER_AMOUNT,
+    ProductDef,
 )
 
+from .brew import product_prefs
 from .const import DOMAIN
 from .coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator
 from .entity import JuraEntity
@@ -45,6 +49,24 @@ _SELECTION_KINDS: dict[str, str] = {
 }
 
 
+def _brew_available(coordinator: JuraCoordinator, product_name: str | None) -> bool:
+    """Shared availability gate for every brew button."""
+    # Never brewable while the machine is unreachable -- regardless of
+    # "retain last values when offline", which keeps *readings* visible
+    # but must not leave an action pressable that cannot work.
+    if not coordinator.last_update_success:
+        return False
+    if product_name is None:
+        return False
+    data = coordinator.data
+    if data is not None and data.handshake_state == HANDSHAKE_STATE_OFFLINE:
+        return False
+    # Not ready (heating up, rinsing, fill water, ...) or already brewing:
+    # a press could not brew and would only block the dongle session.
+    # The requested product blocked by the machine counts too.
+    return not coordinator.brew_pending and coordinator.brew_blocker(product_name) is None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -52,11 +74,13 @@ async def async_setup_entry(
 ) -> None:
     coordinator: JuraCoordinator = hass.data[DOMAIN][config_entry.entry_id]
     # No product table (missing jura_connect data / unknown machine type) ->
-    # nothing brewable, so no button. Mirrors the select/number platforms.
+    # nothing brewable, so no buttons. Mirrors the select/number platforms.
     profile = coordinator.brew_profile
     if profile is None or not profile.products:
         return
-    async_add_entities([JuraBrewButton(coordinator, config_entry)])
+    entities: list[ButtonEntity] = [JuraBrewButton(coordinator, config_entry)]
+    entities.extend(JuraProductBrewButton(coordinator, config_entry, product) for product in profile.products)
+    async_add_entities(entities)
 
 
 class JuraBrewButton(JuraEntity, ButtonEntity):
@@ -75,21 +99,8 @@ class JuraBrewButton(JuraEntity, ButtonEntity):
 
     @property
     def available(self) -> bool:
-        # Never brewable while the machine is unreachable -- regardless of
-        # "retain last values when offline", which keeps *readings* visible
-        # but must not leave an action pressable that cannot work.
-        if not self.coordinator.last_update_success:
-            return False
         product = self.coordinator.selected_product()
-        if product is None:
-            return False
-        data = self.coordinator.data
-        if data is not None and data.handshake_state == HANDSHAKE_STATE_OFFLINE:
-            return False
-        # Not ready (heating up, rinsing, fill water, ...) or already brewing:
-        # a press could not brew and would only block the dongle session.
-        # The selected product blocked by the machine counts too.
-        return not self.coordinator.brew_pending and self.coordinator.brew_blocker(product.name) is None
+        return _brew_available(self.coordinator, product.name if product else None)
 
     async def async_press(self) -> None:
         product = self.coordinator.selected_product()
@@ -103,3 +114,48 @@ class JuraBrewButton(JuraEntity, ButtonEntity):
                 overrides[kind] = value
         recipe = product.build_recipe_hex(overrides)
         await self.coordinator.run_brew(recipe, product=product.name)
+
+
+class JuraProductBrewButton(JuraEntity, ButtonEntity):
+    """Brews one fixed drink with its saved per-product prefs. **Press brews.**
+
+    One button per product in the machine profile, hidden from the entity
+    registry by default (a Z10 exposes ~25 drinks; visible-by-default would
+    bury the rest of the device). Enable the ones you drink in the entity
+    picker, then expose them in dashboard buttons or automations. Pressing
+    reads ``coordinator.brew_prefs`` for this product — the values the brew
+    selects remember — and does not touch the staged panel selection.
+    """
+
+    _attr_icon = "mdi:coffee"
+    # Opt-in entities: registered but hidden until the user enables them.
+    _attr_entity_registry_visible_default = False
+
+    def __init__(
+        self,
+        coordinator: JuraCoordinator,
+        config_entry: ConfigEntry,
+        product: ProductDef,
+    ) -> None:
+        super().__init__(coordinator, config_entry)
+        self._product = product
+        # Product names are machine data, not a fixed enum: HA renders
+        # entity.button.brew_product.name ("Brew {product}") and fills the
+        # placeholder with the raw recipe name.
+        self._attr_translation_key = "brew_product"
+        self._attr_translation_placeholders = {"product": product.name.replace("_", " ")}
+        self._attr_unique_id = f"{DOMAIN}_{self._slug}_brew_{product.name}"
+
+    @property
+    def available(self) -> bool:
+        return _brew_available(self.coordinator, self._product.name)
+
+    async def async_press(self) -> None:
+        prefs = product_prefs(self.coordinator.brew_prefs, f"{self._product.code:02X}")
+        overrides: dict[str, int | str] = {}
+        for axis, kind in _SELECTION_KINDS.items():
+            value = prefs.get(axis)
+            if value is not None:
+                overrides[kind] = value
+        recipe = self._product.build_recipe_hex(overrides)
+        await self.coordinator.run_brew(recipe, product=self._product.name)

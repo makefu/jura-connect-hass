@@ -5,6 +5,25 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+
+## [1.7.0] - 2026-11-30
+
+### Added
+
+- **One-tap brew buttons** ([#22](https://github.com/makefu/jura-connect-hass/issues/22)).
+  Before the integrated control panel existed, the integration exposed a
+  `button.<slug>_brew_<drink>` per product; those were removed as entity
+  noise, which left users without the Lovelace card hand-writing those
+  entities again. They are back, registered *hidden* by default so a Z10's
+  ~25 drinks do not clutter the device page: enable the drinks you brew in
+  the entity registry, then place them on tiles or in automations. A press
+  brews that product with its saved per-drink parameters (the values the
+  Brew controls remember via `brew_prefs`), independent of the staged
+  panel selection, and is unavailable while the machine blocks that drink
+  or another brew holds the dongle session.
+- README documents the Z10 as supported (its EF545/EF1106/EF1208 profiles
+  ship in `jura_connect` and load today).
+
 ## [1.6.0] - 2026-11-29
 
 ### Added

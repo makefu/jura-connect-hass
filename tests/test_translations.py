@@ -61,12 +61,14 @@ def _expected_keys() -> dict[str, set[str]]:
             "brew_bypass",
         },
         "number": {"setting"},
+        "button": {"brew_product"},
     }
 
 
 # Keys whose name carries an HA placeholder that must survive translation.
 _PLACEHOLDERS = {
     ("sensor", "brew_counter"): "{product}",
+    ("button", "brew_product"): "{product}",
     ("select", "setting"): "{setting}",
     ("number", "setting"): "{setting}",
 }

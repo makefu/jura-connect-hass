@@ -3,7 +3,7 @@
 [![CI](https://github.com/makefu/jura-connect-hass/actions/workflows/ci.yml/badge.svg)](https://github.com/makefu/jura-connect-hass/actions/workflows/ci.yml)
 [![hacs_custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 
-Home Assistant integration for WiFi-connected JURA coffee machines (S8, EB,
+Home Assistant integration for WiFi-connected JURA coffee machines (S8, EB, Z10,
 TT237W series). Built on the reverse-engineered
 [`jura-connect`](https://github.com/makefu/jura-connect) library — talks
 directly to the machine's WiFi dongle on TCP/51515. No cloud, no vendor
@@ -23,7 +23,7 @@ declaration; Nix users get it pinned via the flake input.
   persists the resulting auth-hash on the config entry and reconnects
   silently afterwards.
 - **Per-machine profiles** — pick your model from a dropdown of 89 known
-  JURA variants (S8 EB, ENA 8, Z8, …). The profile drives the names of
+  JURA variants (S8 EB, ENA 8, Z8, Z10, …). The profile drives the names of
   alerts, brew counters, and machine settings. Auto-detected from the UDP
   broadcast's article number when available.
 
@@ -55,6 +55,14 @@ declaration; Nix users get it pinned via the flake input.
   profiles without `GRINDER_RATIO` get no such entity, and products
   without that parameter leave it unavailable. The left:right endpoints
   were physically verified on a GIGA 6 / EF566.
+- **One-tap brew buttons** — `button.<slug>_brew_<drink>` (e.g.
+  `button.kuche_kaffeebert_brew_cafe_barista`): one hidden button per drink
+  in your machine's product table. Pressing brews *that* drink with its
+  saved per-drink parameters (the values the Brew controls remember),
+  independent of the staged panel selection. The buttons are disabled out of
+  the box — a Z10 exposes ~25 drinks — so enable the ones you actually drink
+  in the entity registry, then use them in dashboard buttons, tiles, or
+  automations.
 - **`select.*`** entities for switch / combobox / item-slider settings
   (language, units, auto-off delay, milk rinsing, frother instructions, …).
   Writes are validated against the profile before any TCP session opens, so

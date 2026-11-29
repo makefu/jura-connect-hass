@@ -26,6 +26,7 @@
  *   grinder_ratio: select.kuche_kaffeebert_brew_grinder_ratio
  *   milk: select.kuche_kaffeebert_brew_milk
  *   milk_foam: select.kuche_kaffeebert_brew_milk_foam
+ *   bypass: select.kuche_kaffeebert_brew_bypass
  *   button: button.kuche_kaffeebert_brew
  *   status: sensor.kuche_kaffeebert_status
  *   connectivity: binary_sensor.kuche_kaffeebert_connectivity
@@ -52,6 +53,7 @@
     { key: "grinder_ratio", label: "Grinders (left:right)", icon: "mdi:chart-donut" },
     { key: "milk", label: "Milk", icon: "mdi:beer-outline", unit: " s" },
     { key: "milk_foam", label: "Milk Foam", icon: "mdi:chart-bubble", unit: " s" },
+    { key: "bypass", label: "Bypass", icon: "mdi:water", unit: " mL" },
   ];
 
   // Map a raw status string to a coffee-machine "mood": drives the banner colour
@@ -173,6 +175,7 @@
         grinder_ratio: pick("select", "_brew_grinder_ratio", cfg.grinder_ratio, cfg.machine || derived),
         milk: pick("select", "_brew_milk", cfg.milk, cfg.machine || derived),
         milk_foam: pick("select", "_brew_milk_foam", cfg.milk_foam, cfg.machine || derived),
+        bypass: pick("select", "_brew_bypass", cfg.bypass, cfg.machine || derived),
         button: pick("button", "_brew", cfg.button, cfg.machine || derived),
         status:
           pick("sensor", "_status", cfg.status, cfg.machine || derived) ||

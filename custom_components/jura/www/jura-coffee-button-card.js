@@ -33,8 +33,8 @@
   const EDITOR_TYPE = "jura-coffee-button-card-editor";
 
   // Order = display order in the summary line and the editor.
-  const PARAM_FIELDS = ["strength", "water_ml", "temperature", "grinder_ratio", "milk_s", "milk_foam_s"];
-  const PARAM_UNITS = { water_ml: "ml", milk_s: "s", milk_foam_s: "s" };
+  const PARAM_FIELDS = ["strength", "water_ml", "temperature", "grinder_ratio", "milk_s", "milk_foam_s", "bypass_ml"];
+  const PARAM_UNITS = { water_ml: "ml", milk_s: "s", milk_foam_s: "s", bypass_ml: "ml" };
   // Summary entries that need their name to be readable.
   const PREFIXED = new Set(["strength", "milk_s", "milk_foam_s"]);
   // Translation keys of the matching select entities (state names live there).

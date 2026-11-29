@@ -113,6 +113,7 @@ const MACHINE = {
         { field: "strength", kind: "coffee_strength", default: 8, items: ITEMS_1_10 },
         { field: "water_ml", kind: "water_amount", default: 45, min: 15, max: 80, step: 5 },
         { field: "temperature", kind: "temperature", default: 2, items: TEMPS },
+        { field: "bypass_ml", kind: "bypass", default: 45, min: 0, max: 240, step: 5 },
       ],
     },
     {
@@ -194,13 +195,22 @@ test("service data carries only the product's own personal parameters", () => {
     config_entry_id: "e1",
     product: "espresso",
   });
+  // A configured bypass lands in the call data; foreign params stay out.
+  assert.deepEqual(
+    { ...api.buildServiceData({ product: "espresso", bypass_ml: "60" }, MACHINE, espresso) },
+    { config_entry_id: "e1", product: "espresso", bypass_ml: 60 },
+  );
+  assert.deepEqual(
+    { ...api.buildServiceData({ product: "cappuccino", bypass_ml: 60 }, MACHINE, MACHINE.products[1]) },
+    { config_entry_id: "e1", product: "cappuccino" },
+  );
 });
 
 test("tile shows translated product + personal summary, brews via jura.brew", async () => {
   const { card, root, h } = await rendered({ product: "espresso", strength: 9, water_ml: 40 });
   assert.equal(root.querySelector(".name").textContent, "Espresso");
   // Personal values, profile default for the rest (temperature 2 = Hoch).
-  assert.equal(root.querySelector(".sub").textContent, "Stärke 9 · 40 ml · Hoch");
+  assert.equal(root.querySelector(".sub").textContent, "Stärke 9 · 40 ml · Hoch · 45 ml");
   assert.equal(root.querySelector(".label").textContent, "Brühen");
   assert.equal(root.querySelector("button").disabled, false);
 
@@ -213,7 +223,7 @@ test("tile shows translated product + personal summary, brews via jura.brew", as
 test("English UI labels", async () => {
   const { root } = await rendered({ product: "espresso" }, hass({}, { language: "en" }));
   assert.equal(root.querySelector(".label").textContent, "Brew");
-  assert.equal(root.querySelector(".sub").textContent, "Strength 8 · 45 ml · High");
+  assert.equal(root.querySelector(".sub").textContent, "Strength 8 · 45 ml · High · 45 ml");
 });
 
 test("offline machine disables the button and never brews", async () => {
@@ -258,7 +268,7 @@ test("editor offers only the chosen product's parameters", () => {
   const fields = (schema) => [...schema.flatMap((s) => (s.schema ? fields(s.schema) : [s.name]))];
 
   const espresso = fields(api.editorSchema(h, [MACHINE], MACHINE, MACHINE.products[0]));
-  assert.deepEqual(espresso, ["product", "name", "icon", "strength", "water_ml", "temperature", "confirm"]);
+  assert.deepEqual(espresso, ["product", "name", "icon", "strength", "water_ml", "temperature", "bypass_ml", "confirm"]);
   const cappu = fields(api.editorSchema(h, [MACHINE, OTHER], MACHINE, MACHINE.products[1]));
   assert.deepEqual(cappu, ["device_id", "product", "name", "icon", "strength", "milk_foam_s", "confirm"]);
 

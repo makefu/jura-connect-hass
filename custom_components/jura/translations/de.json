@@ -253,6 +253,12 @@
                 "state": {
                     "factory_default": "Standard"
                 }
+            },
+            "brew_bypass": {
+                "name": "Bypass-Wasser",
+                "state": {
+                    "factory_default": "Standard"
+                }
             }
         },
         "number": {

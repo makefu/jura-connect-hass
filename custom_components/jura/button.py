@@ -18,6 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from jura_connect import (
+    KIND_BYPASS,
     KIND_COFFEE_STRENGTH,
     KIND_GRINDER_RATIO,
     KIND_MILK_AMOUNT,
@@ -40,6 +41,7 @@ _SELECTION_KINDS: dict[str, str] = {
     "grinder_ratio": KIND_GRINDER_RATIO,
     "milk_s": KIND_MILK_AMOUNT,
     "milk_foam_s": KIND_MILK_FOAM_AMOUNT,
+    "bypass_ml": KIND_BYPASS,
 }
 
 

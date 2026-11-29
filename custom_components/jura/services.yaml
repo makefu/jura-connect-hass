@@ -130,6 +130,18 @@ brew:
           max: 120
           unit_of_measurement: s
           mode: box
+    bypass_ml:
+      name: Bypass water
+      description: >-
+        Optional bypass water amount in millilitres for specialty drinks
+        (e.g. Barista-Lungo / Cafe Barista). Omit for the product's factory
+        default. Clamped to the product's valid range.
+      selector:
+        number:
+          min: 0
+          max: 240
+          unit_of_measurement: mL
+          mode: box
     recipe:
       name: Recipe (advanced)
       description: >-

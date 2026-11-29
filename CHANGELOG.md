@@ -4,6 +4,25 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [1.6.0] - 2026-11-29
+
+### Added
+
+- The **bypass water** parameter is now adjustable per drink
+  ([#28](https://github.com/makefu/jura-connect-hass/issues/28)).
+  Specialty products that declare a `<BYPASS>` amount (e.g. *Cafe
+  Barista*, *Barista Lungo* on the J8/S8 family) used to brew with the
+  product's factory default, because no layer of the integration could
+  set it. `jura_connect` already encoded the value (5 ml ticks on
+  recipe byte 9); this wires the axis through:
+  - a `select.<slug>_brew_bypass` entity (mL range from the product,
+    plus *Factory default*), available only while the selected drink
+    declares bypass;
+  - a `bypass_ml` field on the `jura.brew` service;
+  - the Brew card shows a **Bypass** slider row, and Coffee Button tiles
+    can pin a per-drink bypass amount in their editor.
+
 ## [1.5.2] - 2026-11-09
 
 ### Fixed

@@ -20,6 +20,7 @@ import voluptuous as vol
 jura_connect = pytest.importorskip("jura_connect")
 
 from jura_connect import (  # noqa: E402
+    KIND_BYPASS,
     KIND_COFFEE_STRENGTH,
     KIND_GRINDER_RATIO,
     KIND_MILK_FOAM_AMOUNT,
@@ -37,6 +38,7 @@ _DEFAULT_RECIPE = _DOPPIO.build_recipe_hex({})
 _OVERRIDE_RECIPE = _DOPPIO.build_recipe_hex({KIND_COFFEE_STRENGTH: 2, KIND_WATER_AMOUNT: 130, KIND_TEMPERATURE: 1})
 _CAPPUCCINO = next(p for p in _PROFILE.products if p.name == "cappuccino")
 _MILK_FOAM_RECIPE = _CAPPUCCINO.build_recipe_hex({KIND_MILK_FOAM_AMOUNT: 12})
+_BARISTA = next(p for p in _PROFILE.products if p.name == "cafe_barista")
 
 
 def _hass_with_coordinator(coordinator) -> MagicMock:
@@ -145,6 +147,34 @@ async def test_brew_by_product_with_milk_foam_override():
     }
     await _brew_handler(hass)(call)
     coordinator.run_brew.assert_awaited_once_with(_MILK_FOAM_RECIPE, product="cappuccino")
+
+
+async def test_brew_by_product_with_bypass_override():
+    """The bypass_ml service field lands on the F10 recipe byte (issue #28).
+
+    Concrete proof, not just wiring: ml values are sent as 5 ml ticks, so
+    60 ml must be 0x0C at blob byte 9 while the un-overridden recipe carries
+    the XML default 45 ml -> 0x09. Byte 8 is the acceptance byte, not bypass.
+    """
+    coordinator = _mock_coordinator()
+    hass = _hass_with_coordinator(coordinator)
+    _register_services(hass)
+    call = _brew_call(
+        hass,
+        {
+            "config_entry_id": "test_entry_id",
+            "product": "cafe_barista",
+            "bypass_ml": 60,
+        },
+    )
+    await _brew_handler(hass)(call)
+
+    coordinator.run_brew.assert_awaited_once_with(_BARISTA.build_recipe_hex({KIND_BYPASS: 60}), product="cafe_barista")
+    sent = bytes.fromhex(coordinator.run_brew.await_args.args[0])
+    assert sent[9] == 0x0C  # 60 ml // 5
+    default = bytes.fromhex(_BARISTA.build_recipe_hex({}))
+    assert default[9] == 0x09  # XML default: 45 ml // 5
+    assert sent[8] == default[8] == 0x01  # acceptance byte unchanged
 
 
 async def test_brew_by_product_with_grinder_ratio_override():

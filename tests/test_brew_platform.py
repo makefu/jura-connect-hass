@@ -26,6 +26,7 @@ import pytest
 jura_connect = pytest.importorskip("jura_connect")
 
 from jura_connect import (  # noqa: E402
+    KIND_BYPASS,
     KIND_COFFEE_STRENGTH,
     KIND_GRINDER_RATIO,
     KIND_MILK_FOAM_AMOUNT,
@@ -47,6 +48,7 @@ from custom_components.jura.const import (  # noqa: E402
 from custom_components.jura.coordinator import JuraCoordinator  # noqa: E402
 from custom_components.jura.select import (  # noqa: E402
     FACTORY_DEFAULT,
+    BrewBypassSelect,
     BrewGrinderRatioSelect,
     BrewMilkFoamSelect,
     BrewMilkSelect,
@@ -106,6 +108,7 @@ def test_coordinator_seeds_first_product_and_default_params():
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": None,
     }
     assert coordinator.selected_product().name == "espresso"
 
@@ -159,6 +162,7 @@ async def test_product_select_loads_saved_prefs_into_param_selects():
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": None,
     }
     assert strength.current_option == "2"
     assert water.current_option == "130"
@@ -412,6 +416,54 @@ async def test_milk_foam_set_and_factory_default():
 
 
 # ---------------------------------------------------------------------------
+# Bypass select
+# ---------------------------------------------------------------------------
+
+
+def test_bypass_select_options_from_range():
+    coordinator = _coordinator()  # espresso selected, declares no BYPASS
+    bypass = BrewBypassSelect(coordinator, _entry())
+    assert bypass.available is False
+    assert bypass.options == [FACTORY_DEFAULT]
+    assert bypass.unique_id.endswith("brew_bypass_ml")
+    assert bypass._attr_translation_key == "brew_bypass"
+
+
+async def test_bypass_select_set_and_persist():
+    """Cafe Barista declares BYPASS 0..240 step 5; picking 60 stages + persists."""
+    entry = _entry()
+    coordinator = _coordinator(entry)
+    await coordinator.async_load_brew_prefs()
+    product = BrewProductSelect(coordinator, entry)
+    bypass = BrewBypassSelect(coordinator, entry)
+
+    await product.async_select_option("cafe_barista")
+    assert bypass.available is True
+    assert bypass.options == [FACTORY_DEFAULT, *[str(v) for v in range(0, 241, 5)]]
+
+    await bypass.async_select_option("60")
+    assert coordinator.brew_selection["bypass_ml"] == 60
+    assert coordinator.brew_prefs["28"]["bypass_ml"] == 60
+
+    # Restart: the per-product pref hydrates back into the staged selection.
+    restarted = _coordinator(entry)
+    await restarted.async_load_brew_prefs()
+    restarted.select_brew_product("28")
+    assert restarted.brew_selection["bypass_ml"] == 60
+
+
+async def test_bypass_select_unavailable_for_product_without_bypass():
+    coordinator = _coordinator()
+    entry = _entry()
+    product = BrewProductSelect(coordinator, entry)
+    bypass = BrewBypassSelect(coordinator, entry)
+    await product.async_select_option("espresso")
+    assert bypass.available is False
+    await bypass.async_select_option(FACTORY_DEFAULT)
+    assert coordinator.brew_selection["bypass_ml"] is None
+
+
+# ---------------------------------------------------------------------------
 # Brew button
 # ---------------------------------------------------------------------------
 
@@ -491,8 +543,24 @@ async def test_button_press_cappuccino_milk_foam_override_vector():
     coordinator.run_brew.assert_awaited_once_with(expected, product="cappuccino")
 
 
+async def test_button_press_cafe_barista_bypass_override_vector():
+    """Select cafe_barista + bypass 60 mL -> the F10 bypass byte carries 12 ticks."""
+    coordinator = _coordinator()
+    entry = _entry()
+    product = BrewProductSelect(coordinator, entry)
+    bypass = BrewBypassSelect(coordinator, entry)
+    button = JuraBrewButton(coordinator, entry)
+
+    await product.async_select_option("cafe_barista")
+    await bypass.async_select_option("60")
+    await button.async_press()
+
+    expected = _recipe(0x28, {KIND_BYPASS: 60})
+    coordinator.run_brew.assert_awaited_once_with(expected, product="cafe_barista")
+
+
 # ---------------------------------------------------------------------------
-# Platform setup: the seven-entity control panel on a real EF1091
+# Platform setup: the eight-entity control panel on a real EF1091
 # ---------------------------------------------------------------------------
 
 
@@ -528,11 +596,12 @@ async def test_select_setup_builds_control_panel_not_per_product():
         "brew_temperature",
         "brew_milk",
         "brew_milk_foam",
+        "brew_bypass",
     }
     # Setting selects are still present...
     assert any(_is_setting_select(e) for e in added)
     # ...but there is exactly one of each brew select (no per-product explosion).
-    assert len(brew) == 6
+    assert len(brew) == 7
 
 
 async def test_grinder_entity_is_created_only_for_a_declaring_profile():
@@ -556,8 +625,8 @@ async def test_number_setup_has_no_per_product_brew_water():
     assert not any("brew" in (e.unique_id or "") for e in added)
 
 
-async def test_ef1091_creates_exactly_seven_brew_entities():
+async def test_ef1091_creates_exactly_eight_brew_entities():
     selects = await _setup("custom_components.jura.select")
     buttons = await _setup("custom_components.jura.button")
     brew_selects = [e for e in selects if _is_brew_select(e)]
-    assert len(brew_selects) + len(buttons) == 7
+    assert len(brew_selects) + len(buttons) == 8

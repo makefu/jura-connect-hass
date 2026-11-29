@@ -29,6 +29,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from jura_connect import (
+    KIND_BYPASS,
     KIND_COFFEE_STRENGTH,
     KIND_GRINDER_RATIO,
     KIND_MILK_AMOUNT,
@@ -117,6 +118,8 @@ def _brew_select_entities(coordinator: JuraCoordinator, config_entry: ConfigEntr
         entities.append(BrewMilkSelect(coordinator, config_entry))
     if any(product.param(KIND_MILK_FOAM_AMOUNT) for product in profile.products):
         entities.append(BrewMilkFoamSelect(coordinator, config_entry))
+    if any(product.param(KIND_BYPASS) for product in profile.products):
+        entities.append(BrewBypassSelect(coordinator, config_entry))
     return entities
 
 
@@ -395,3 +398,12 @@ class BrewMilkFoamSelect(_RangeBrewSelect):
     _selection_key = "milk_foam_s"
     _name_suffix = "Milk Foam"
     _attr_translation_key = "brew_milk_foam"
+
+
+class BrewBypassSelect(_RangeBrewSelect):
+    """Bypass water (mL) for specialty drinks, or Factory Default."""
+
+    _param_kind = KIND_BYPASS
+    _selection_key = "bypass_ml"
+    _name_suffix = "Bypass"
+    _attr_translation_key = "brew_bypass"

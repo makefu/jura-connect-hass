@@ -13,6 +13,7 @@ The on-disk / in-memory shape is::
             "grinder_ratio": None,
             "milk_s": None,
             "milk_foam_s": 12,
+            "bypass_ml": None,
         },
         ...
     }
@@ -45,6 +46,7 @@ BREW_PARAMS: tuple[str, ...] = (
     "grinder_ratio",
     "milk_s",
     "milk_foam_s",
+    "bypass_ml",
 )
 
 

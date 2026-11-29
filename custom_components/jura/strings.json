@@ -325,6 +325,12 @@
                 "state": {
                     "factory_default": "Factory default"
                 }
+            },
+            "brew_bypass": {
+                "name": "Bypass water",
+                "state": {
+                    "factory_default": "Factory default"
+                }
             }
         },
         "number": {

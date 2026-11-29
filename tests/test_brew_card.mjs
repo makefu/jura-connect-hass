@@ -217,3 +217,48 @@ test("connectivity unavailable (integration not loaded) renders Offline", () => 
   assert.equal(pillText.textContent, "Offline");
   assert.equal(brew.disabled, true);
 });
+
+test("bypass resolves with the same slug-drift rules", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "kaffeebert" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "60",
+      attributes: { options: ["factory_default", "0", "5", "60"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_brew_bypass");
+  assert.equal(card._formatValue({ key: "bypass", unit: " mL" }, "60"), "60 mL");
+});
+
+test("bypass slider row renders when available and hides when not", () => {
+  const Card = loadCard();
+  const available = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "60",
+      attributes: { options: ["factory_default", "0", "5", "60"] },
+    },
+  };
+  const card = render(Card, available);
+  const rowEls = Object.entries(card._rowEls).find(([k]) => k === "bypass");
+  assert.ok(rowEls, "bypass row must be created");
+  assert.match(rowEls[1].innerHTML, /Bypass/);
+
+  // unavailable entity -> row removed again.
+  const hidden = {
+    ...available,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "unavailable",
+      attributes: { options: [] },
+    },
+  };
+  card.hass = { states: hidden, callService: () => {} };
+  assert.equal(card._rowEls.bypass, undefined);
+});

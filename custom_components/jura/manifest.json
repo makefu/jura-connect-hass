@@ -4,6 +4,9 @@
   "codeowners": [
     "@makefu"
   ],
+  "categories": [
+    "appliances_cleaning.cooking"
+  ],
   "config_flow": true,
   "dependencies": [
     "frontend",

@@ -35,8 +35,11 @@ except ImportError:
     _HAS_HOMEASSISTANT = False
 
 
+# Top-level so hassfest's static __init__.py scan sees the assignment; the
+# real config-entry-only schema is bound below once the HA imports succeeded.
+CONFIG_SCHEMA = None
+
 if _HAS_HOMEASSISTANT:
-    # Config-entry only; declared so hassfest accepts async_setup below.
     CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
     PLATFORMS = [

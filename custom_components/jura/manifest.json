@@ -1,11 +1,11 @@
 {
   "domain": "jura",
   "name": "Jura Connect",
-  "codeowners": [
-    "@makefu"
-  ],
   "categories": [
     "appliances_cleaning.cooking"
+  ],
+  "codeowners": [
+    "@makefu"
   ],
   "config_flow": true,
   "dependencies": [

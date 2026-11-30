@@ -265,6 +265,11 @@
             "setting": {
                 "name": "Einstellung {setting}"
             }
+        },
+        "button": {
+            "brew_product": {
+                "name": "Bezug {product}"
+            }
         }
     },
     "exceptions": {

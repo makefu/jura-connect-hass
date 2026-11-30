@@ -35,7 +35,7 @@ from jura_connect import (  # noqa: E402
     load_profile,
 )
 
-from custom_components.jura.button import JuraBrewButton  # noqa: E402
+from custom_components.jura.button import JuraBrewButton, JuraProductBrewButton  # noqa: E402
 from custom_components.jura.const import (  # noqa: E402
     CONF_AUTH_HASH,
     CONF_CONN_ID,
@@ -612,10 +612,17 @@ async def test_grinder_entity_is_created_only_for_a_declaring_profile():
     assert sum(e.unique_id.endswith("brew_grinder_ratio") for e in twin) == 1
 
 
-async def test_button_setup_creates_single_brew_button():
+async def test_button_setup_creates_staged_plus_per_product_buttons():
+    """EF1091 has 17 products -> one staged panel button + 17 hidden per-drink buttons."""
     added = await _setup("custom_components.jura.button")
-    assert len(added) == 1
-    assert added[0].name == "Brew"
+    assert len(added) == 1 + len(_PRODUCT_NAMES)
+    staged = [b for b in added if b.unique_id.endswith("_brew")]
+    assert [b.name for b in staged] == ["Brew"]
+    per_product = [b for b in added if b is not staged[0]]
+    assert {b.unique_id.rsplit("_brew_", 1)[1] for b in per_product} == set(_PRODUCT_NAMES)
+    # Opt-in: never visible until the user enables the drink they actually brew.
+    assert all(b._attr_entity_registry_visible_default is False for b in per_product)
+    assert getattr(staged[0], "_attr_entity_registry_visible_default", None) is not False
 
 
 async def test_number_setup_has_no_per_product_brew_water():
@@ -625,8 +632,76 @@ async def test_number_setup_has_no_per_product_brew_water():
     assert not any("brew" in (e.unique_id or "") for e in added)
 
 
-async def test_ef1091_creates_exactly_eight_brew_entities():
+async def test_ef1091_creates_exactly_eight_panel_entities_plus_product_buttons():
     selects = await _setup("custom_components.jura.select")
     buttons = await _setup("custom_components.jura.button")
     brew_selects = [e for e in selects if _is_brew_select(e)]
-    assert len(brew_selects) + len(buttons) == 8
+    staged_buttons = [e for e in buttons if e.unique_id.endswith("_brew")]
+    assert len(brew_selects) + len(staged_buttons) == 8
+
+
+# ---------------------------------------------------------------------------
+# Per-product brew buttons
+# ---------------------------------------------------------------------------
+
+
+def _product_button(coordinator=None, name="cafe_barista", entry=None):
+    coordinator = coordinator or _coordinator()
+    product = next(p for p in _PROFILE.products if p.name == name)
+    return JuraProductBrewButton(coordinator, entry or _entry(), product)
+
+
+def test_product_button_translation_and_unique_id():
+    coordinator = _coordinator()
+    button = _product_button(coordinator, "latte_macchiato")
+    assert button._attr_translation_key == "brew_product"
+    assert button._attr_translation_placeholders == {"product": "latte macchiato"}
+    assert button.unique_id.endswith("homeassistant_test_brew_latte_macchiato")
+
+
+async def test_product_button_press_uses_saved_prefs_not_staged_selection():
+    """Cafe Barista prefs (bypass 60) drive the recipe even though the panel
+    stages a different product with no parameters."""
+    entry = _entry()
+    coordinator = _coordinator(entry)
+    await coordinator.async_load_brew_prefs()
+    # Panel stages espresso with everything at Factory Default.
+    coordinator.select_brew_product("02")
+    # Per-product prefs for cafe_barista (code 0x28) carry a bypass override.
+    coordinator.brew_prefs["28"] = {"bypass_ml": 60, "water_ml": 100}
+
+    button = _product_button(coordinator, "cafe_barista", entry)
+    await button.async_press()
+
+    expected = _recipe(0x28, {KIND_BYPASS: 60, KIND_WATER_AMOUNT: 100})
+    coordinator.run_brew.assert_awaited_once_with(expected, product="cafe_barista")
+    # Staged selection untouched by the press.
+    assert coordinator.brew_selection["product"] == "02"
+
+
+async def test_product_button_press_without_prefs_is_factory_default():
+    coordinator = _coordinator()
+    button = _product_button(coordinator, "espresso")
+    await button.async_press()
+    coordinator.run_brew.assert_awaited_once_with(_recipe(0x02), product="espresso")
+
+
+def test_product_button_availability_is_per_product(ready_snapshot):
+    """Blocking alert for one drink greys out only that drink's button."""
+    coordinator = _coordinator()
+    coordinator.data = ready_snapshot
+    espresso = _product_button(coordinator, "espresso")
+    barista = _product_button(coordinator, "cafe_barista")
+    assert espresso.available is True
+    coordinator.data = dataclasses.replace(ready_snapshot, blocked_products=("espresso",))
+    assert espresso.available is False
+    assert barista.available is True
+
+
+def test_product_button_unavailable_while_any_brew_pending(ready_snapshot):
+    """One dongle session: while a brew runs, every button is unavailable."""
+    coordinator = _coordinator()
+    coordinator.data = ready_snapshot
+    coordinator.brew_pending = True
+    assert _product_button(coordinator, "espresso").available is False
+    assert JuraBrewButton(coordinator, _entry()).available is False

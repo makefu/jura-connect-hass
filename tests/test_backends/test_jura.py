@@ -170,6 +170,26 @@ async def test_follow_brew_progress():
         assert "product" in frame
 
 
+async def test_follow_brew_progress_with_bypass_override():
+    """A cafe_barista recipe carrying a bypass override (byte 9) is accepted."""
+    from jura_connect import KIND_BYPASS, load_profile
+
+    cfg = simulator.SimulatorConfig(require_user_accept=False, allow_brew=True)
+    with simulator.run_in_thread(cfg) as sim:
+        host, port = sim.address
+        backend = JuraConnectBackend(host, port, conn_id="ha-test")
+        await backend.pair()
+        recipe = load_profile("EF1091").product_by_code[0x28].build_recipe_hex({KIND_BYPASS: 60})
+        assert bytes.fromhex(recipe)[9] == 0x0C  # 60 ml in 5 ml ticks
+
+        result = await backend.follow_brew(recipe)
+
+    assert "ack" in result
+    frames = result["frames"]
+    assert frames
+    assert frames[-1]["state"] == "ENJOY"
+
+
 async def test_follow_brew_refused(running_simulator):
     """Without allow_brew the simulator refuses @TP: — surfaced as an error."""
     from custom_components.jura.backends.base import JuraBackendError

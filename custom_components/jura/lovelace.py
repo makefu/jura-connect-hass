@@ -33,6 +33,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from jura_connect import (
+    KIND_BYPASS,
     KIND_COFFEE_STRENGTH,
     KIND_GRINDER_RATIO,
     KIND_MILK_AMOUNT,
@@ -63,6 +64,7 @@ PARAM_FIELDS: dict[str, str] = {
     KIND_GRINDER_RATIO: "grinder_ratio",
     KIND_MILK_AMOUNT: "milk_s",
     KIND_MILK_FOAM_AMOUNT: "milk_foam_s",
+    KIND_BYPASS: "bypass_ml",
 }
 
 

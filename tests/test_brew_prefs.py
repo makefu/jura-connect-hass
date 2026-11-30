@@ -26,6 +26,7 @@ def test_brew_params_include_grinder_ratio():
         "grinder_ratio",
         "milk_s",
         "milk_foam_s",
+        "bypass_ml",
     )
 
 
@@ -37,6 +38,7 @@ def test_product_prefs_missing_product_is_all_factory_default():
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": None,
     }
 
 
@@ -49,6 +51,7 @@ def test_product_prefs_fills_missing_params_with_none():
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": None,
     }
 
 
@@ -75,7 +78,7 @@ def test_remember_is_per_product_isolated():
 
 
 def test_selection_for_product_includes_product_code():
-    prefs = {"03": {"strength": 2, "water_ml": 130, "temp": 1, "milk_foam_s": 12}}
+    prefs = {"03": {"strength": 2, "water_ml": 130, "temp": 1, "milk_foam_s": 12, "bypass_ml": 60}}
     assert selection_for_product(prefs, "03") == {
         "product": "03",
         "strength": 2,
@@ -84,4 +87,5 @@ def test_selection_for_product_includes_product_code():
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": 12,
+        "bypass_ml": 60,
     }

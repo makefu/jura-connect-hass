@@ -405,8 +405,11 @@ async def test_set_brew_param_updates_selection_and_prefs(mock_backend, fake_con
     await coordinator.async_load_brew_prefs()
     coordinator.select_brew_product("03")
     coordinator.set_brew_param("water_ml", 130)
+    coordinator.set_brew_param("bypass_ml", 60)
     assert coordinator.brew_selection["water_ml"] == 130
     assert coordinator.brew_prefs["03"]["water_ml"] == 130
+    assert coordinator.brew_selection["bypass_ml"] == 60
+    assert coordinator.brew_prefs["03"]["bypass_ml"] == 60
 
 
 def test_set_brew_param_factory_default_records_none(mock_backend, fake_config_entry):
@@ -421,7 +424,7 @@ def test_set_brew_param_factory_default_records_none(mock_backend, fake_config_e
 def test_select_brew_product_loads_saved_prefs_into_selection(mock_backend, fake_config_entry):
     """Switching product hydrates the staged selection from that product's prefs."""
     coordinator = _make_coordinator(mock_backend, fake_config_entry)
-    coordinator.brew_prefs["03"] = {"strength": 2, "water_ml": 130, "temp": 1}
+    coordinator.brew_prefs["03"] = {"strength": 2, "water_ml": 130, "temp": 1, "bypass_ml": 60}
     coordinator.select_brew_product("03")
     assert coordinator.brew_selection == {
         "product": "03",
@@ -431,6 +434,7 @@ def test_select_brew_product_loads_saved_prefs_into_selection(mock_backend, fake
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": 60,
     }
 
 
@@ -446,6 +450,7 @@ def test_select_brew_product_without_prefs_is_all_factory_default(mock_backend, 
         "grinder_ratio": None,
         "milk_s": None,
         "milk_foam_s": None,
+        "bypass_ml": None,
     }
 
 

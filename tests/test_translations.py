@@ -58,6 +58,7 @@ def _expected_keys() -> dict[str, set[str]]:
             "brew_grinder_ratio",
             "brew_milk",
             "brew_milk_foam",
+            "brew_bypass",
         },
         "number": {"setting"},
     }

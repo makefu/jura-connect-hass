@@ -118,6 +118,59 @@ test("grinder ratio resolves with the same slug-drift rules", () => {
   assert.equal(card._formatValue({ key: "grinder_ratio" }, "75_25"), "75:25");
 });
 
+// A select registered while the UI language is German gets its entity_id
+// from the *translated* name: unique_id ..._brew_bypass -> entity_id
+// select.<slug>_bypass_wasser (verified on the live install via ha-mcp).
+// Suffix matching alone never binds it, so the role map falls back to a
+// "bypass" token search.
+test("bypass resolves from the translated-name entity id", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "kaffeebert" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "60",
+      attributes: { options: ["factory_default", "60"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_bypass_wasser");
+});
+
+test("bypass token fallback is zero-config for a single machine", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ title: "Coffee" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "factory_default",
+      attributes: { options: ["factory_default"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_bypass_wasser");
+});
+
+test("bypass token fallback never drives another machine", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "saugbert" });
+  const states = {
+    "select.saugbert_brew_product": { entity_id: "select.saugbert_brew_product", state: "espresso", attributes: { options: [] } },
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "60",
+      attributes: { options: [] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, undefined);
+});
+
 test("machine: pin never drives another machine's entities", () => {
   const Card = loadCard();
   const card = new Card();
@@ -216,4 +269,49 @@ test("connectivity unavailable (integration not loaded) renders Offline", () => 
   const { pillText, brew } = pillAndButton(render(Card, states));
   assert.equal(pillText.textContent, "Offline");
   assert.equal(brew.disabled, true);
+});
+
+test("bypass resolves with the same slug-drift rules", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "kaffeebert" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "60",
+      attributes: { options: ["factory_default", "0", "5", "60"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_brew_bypass");
+  assert.equal(card._formatValue({ key: "bypass", unit: " mL" }, "60"), "60 mL");
+});
+
+test("bypass slider row renders when available and hides when not", () => {
+  const Card = loadCard();
+  const available = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "60",
+      attributes: { options: ["factory_default", "0", "5", "60"] },
+    },
+  };
+  const card = render(Card, available);
+  const rowEls = Object.entries(card._rowEls).find(([k]) => k === "bypass");
+  assert.ok(rowEls, "bypass row must be created");
+  assert.match(rowEls[1].innerHTML, /Bypass/);
+
+  // unavailable entity -> row removed again.
+  const hidden = {
+    ...available,
+    "select.kuche_kaffeebert_brew_bypass": {
+      entity_id: "select.kuche_kaffeebert_brew_bypass",
+      state: "unavailable",
+      attributes: { options: [] },
+    },
+  };
+  card.hass = { states: hidden, callService: () => {} };
+  assert.equal(card._rowEls.bypass, undefined);
 });

@@ -15,6 +15,7 @@ try:
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.typing import ConfigType
     from jura_connect import (
+        KIND_BYPASS,
         KIND_COFFEE_STRENGTH,
         KIND_GRINDER_RATIO,
         KIND_MILK_AMOUNT,
@@ -34,8 +35,11 @@ except ImportError:
     _HAS_HOMEASSISTANT = False
 
 
+# Top-level so hassfest's static __init__.py scan sees the assignment; the
+# real config-entry-only schema is bound below once the HA imports succeeded.
+CONFIG_SCHEMA = None
+
 if _HAS_HOMEASSISTANT:
-    # Config-entry only; declared so hassfest accepts async_setup below.
     CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
     PLATFORMS = [
@@ -91,6 +95,7 @@ if _HAS_HOMEASSISTANT:
         "grinder_ratio": KIND_GRINDER_RATIO,
         "milk_s": KIND_MILK_AMOUNT,
         "milk_foam_s": KIND_MILK_FOAM_AMOUNT,
+        "bypass_ml": KIND_BYPASS,
     }
 
     _BASE_TARGET_SCHEMA = vol.Schema(
@@ -118,6 +123,7 @@ if _HAS_HOMEASSISTANT:
             vol.Optional("grinder_ratio"): vol.Any(str, vol.Coerce(int)),
             vol.Optional("milk_s"): vol.Coerce(int),
             vol.Optional("milk_foam_s"): vol.Coerce(int),
+            vol.Optional("bypass_ml"): vol.Coerce(int),
         }
     )
 

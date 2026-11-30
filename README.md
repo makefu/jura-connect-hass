@@ -56,13 +56,15 @@ declaration; Nix users get it pinned via the flake input.
   without that parameter leave it unavailable. The left:right endpoints
   were physically verified on a GIGA 6 / EF566.
 - **One-tap brew buttons** — `button.<slug>_brew_<drink>` (e.g.
-  `button.kuche_kaffeebert_brew_cafe_barista`): one hidden button per drink
-  in your machine's product table. Pressing brews *that* drink with its
-  saved per-drink parameters (the values the Brew controls remember),
-  independent of the staged panel selection. The buttons are disabled out of
-  the box — a Z10 exposes ~25 drinks — so enable the ones you actually drink
-  in the entity registry, then use them in dashboard buttons, tiles, or
-  automations.
+  `button.kuche_kaffeebert_brew_cafe_barista`): one button per drink in your
+  machine's product table. Pressing brews *that* drink with its saved
+  per-drink parameters (the values the Brew controls remember), independent of
+  the staged panel selection. The buttons ship *hidden* from the device page —
+  a Z10 exposes ~25 drinks and visible-by-default would bury the rest — but
+  hidden still works: press them from YAML cards, tiles or automations by
+  `entity_id` today, or show your favourites via **⋮ → Show hidden entities**
+  on the Jura device page.
+  [docs/brew-buttons.md](docs/brew-buttons.md) is the full guide.
 - **`select.*`** entities for switch / combobox / item-slider settings
   (language, units, auto-off delay, milk rinsing, frother instructions, …).
   Writes are validated against the profile before any TCP session opens, so
@@ -178,17 +180,13 @@ the integration, restart Home Assistant and reload the browser.
 The cards also run on older WebViews such as the Shelly Wall Display
 (legacy frontend build, no `color-mix()`, classic script loading).
 
-> Upgrading from a manual setup? Remove the old `/local/jura-brew-card.js`
-> dashboard resource (and the file in `config/www/`); the bundled copy is
-> always the matching version.
-
 #### Jura Coffee Button (`custom:jura-coffee-button-card`)
 
 A compact 2×2 tile for one favourite drink: product, your personal
 parameters and a **Brew** button. Configure it entirely in the visual
 editor -- it lists the products of your machine profile and offers only
 the parameters (strength, water, temperature, grinder ratio, milk, milk
-foam) the chosen product really has, with the profile's ranges. The drink
+foam, bypass) the chosen product really has, with the profile's ranges. The drink
 (*Getränk*) comes first and is always stored explicitly; a card without
 one shows *Choose a drink* and does not brew. Anything left empty among
 the parameters brews with the product's factory default. Put several tiles
@@ -228,31 +226,13 @@ confirm: false           # true = tap twice to brew
 
 #### Jura Brew Card (`custom:jura-brew-card`)
 
-The full brew panel: status pill, Product picker, Strength / Water /
-Temperature sliders and a Brew button in one card, bound to the brew
-control entities.
-
-```yaml
-type: custom:jura-brew-card
-machine: kaffeebert   # optional — see below
-```
-
-- **Zero-config**: with no options the card auto-discovers the brew +
-  status entities; with several machines it picks the first
-  (alphabetically) and logs a warning.
-- **`machine:` pinning** matches by slug **token**, not exact prefix:
-  `machine: kaffeebert` resolves a machine whose entities drifted apart
-  in the entity registry (e.g. brew entities under
-  `select.kuche_kaffeebert_brew_*` while connectivity kept
-  `binary_sensor.kaffeebert_connectivity`). A pinned machine never
-  borrows another machine's entities; exact per-entity options
-  (`product:`, `connectivity:`, …) always win over auto-resolution.
-- **Offline handling**: the `binary_sensor.<machine>_connectivity`
-  entity is the reachability signal. When it is `off` (or the status
-  sensor is `unavailable`), the card shows a grey *Offline* pill plus a
-  "brewing unavailable" note, and disables the sliders and the Brew
-  button — a retained `last_press` timestamp on the brew button is not
-  treated as "online".
+The full brew panel — status pill, Product picker, per-drink parameter
+sliders (strength, water, temperature, grinder ratio, milk, milk foam,
+bypass) and a Brew button in one card, bound to the brew control entities.
+It is YAML-only (no visual editor): zero-config works out of the box, and
+`machine:` pinning, per-entity overrides, translated-name binding and the
+legacy manual-resource setup are documented in
+[docs/brew-card.md](docs/brew-card.md).
 
 ### Services
 

@@ -8,6 +8,9 @@ library.
 ## Project Structure
 
 ```
+docs/
+  brew-card.md         # config reference for the YAML-only jura-brew-card
+  brew-buttons.md      # how-to for the hidden per-drink brew buttons
 custom_components/jura/
   __init__.py          # Integration setup, service registration
   config_flow.py       # HA config flow: user choice -> discovery|manual -> pair -> machine_type

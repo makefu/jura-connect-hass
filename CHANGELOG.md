@@ -15,14 +15,26 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `button.<slug>_brew_<drink>` per product; those were removed as entity
   noise, which left users without the Lovelace card hand-writing those
   entities again. They are back, registered *hidden* by default so a Z10's
-  ~25 drinks do not clutter the device page: enable the drinks you brew in
-  the entity registry, then place them on tiles or in automations. A press
-  brews that product with its saved per-drink parameters (the values the
-  Brew controls remember via `brew_prefs`), independent of the staged
-  panel selection, and is unavailable while the machine blocks that drink
-  or another brew holds the dongle session.
+  ~25 drinks do not clutter the device page. Hidden still means functional:
+  press them from YAML cards, tiles or automations by `entity_id`, or un-hide
+  your favourites on the device page. A press brews that product with its
+  saved per-drink parameters (the values the Brew controls remember via
+  `brew_prefs`), independent of the staged panel selection, and is
+  unavailable while the machine blocks that drink or another brew holds the
+  dongle session.
 - README documents the Z10 as supported (its EF545/EF1106/EF1208 profiles
   ship in `jura_connect` and load today).
+
+### Documentation
+
+- The hand-written `jura-brew-card` is now configured from
+  [docs/brew-card.md](docs/brew-card.md) — zero-config, `machine:` pinning,
+  per-entity overrides, translated-name binding and the legacy manual
+  `/local/jura-brew-card.js` resource setup. The README keeps only the
+  built-in, auto-loaded dashboard cards.
+- [docs/brew-buttons.md](docs/brew-buttons.md) is the how-to for the
+  one-tap brew buttons: enabling them on the device page, the entities-tile
+  pattern from #22, and firing them from automations.
 
 ## [1.6.0] - 2026-11-29
 

@@ -118,6 +118,59 @@ test("grinder ratio resolves with the same slug-drift rules", () => {
   assert.equal(card._formatValue({ key: "grinder_ratio" }, "75_25"), "75:25");
 });
 
+// A select registered while the UI language is German gets its entity_id
+// from the *translated* name: unique_id ..._brew_bypass -> entity_id
+// select.<slug>_bypass_wasser (verified on the live install via ha-mcp).
+// Suffix matching alone never binds it, so the role map falls back to a
+// "bypass" token search.
+test("bypass resolves from the translated-name entity id", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "kaffeebert" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "60",
+      attributes: { options: ["factory_default", "60"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_bypass_wasser");
+});
+
+test("bypass token fallback is zero-config for a single machine", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ title: "Coffee" });
+  const states = {
+    ...driftedStates,
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "factory_default",
+      attributes: { options: ["factory_default"] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, "select.kuche_kaffeebert_bypass_wasser");
+});
+
+test("bypass token fallback never drives another machine", () => {
+  const Card = loadCard();
+  const card = new Card();
+  card.setConfig({ machine: "saugbert" });
+  const states = {
+    "select.saugbert_brew_product": { entity_id: "select.saugbert_brew_product", state: "espresso", attributes: { options: [] } },
+    "select.kuche_kaffeebert_bypass_wasser": {
+      entity_id: "select.kuche_kaffeebert_bypass_wasser",
+      state: "60",
+      attributes: { options: [] },
+    },
+  };
+  const ids = card._resolveEntities({ states });
+  assert.equal(ids.bypass, undefined);
+});
+
 test("machine: pin never drives another machine's entities", () => {
   const Card = loadCard();
   const card = new Card();

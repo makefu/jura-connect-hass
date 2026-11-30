@@ -122,6 +122,19 @@
         return cands.filter((id) => [...toksOf(id, domain, suffix)].some((t) => toks.has(t)));
       };
 
+      // Same, for entities whose HA-generated entity_id does not carry the
+      // unique_id suffix: a select registered TODAY gets its entity_id from
+      // the *translated name* ("Bypass-Wasser" -> select.<slug>_bypass_wasser),
+      // so suffix matching alone never binds it. Match a required token in
+      // the id body instead; the machine-slug filter still keeps machines apart.
+      const searchToken = (domain, token, slug) => {
+        const body = (id) => id.slice(domain.length + 1).split(/[_-]/);
+        const cands = allIds.filter((id) => id.startsWith(`${domain}.`) && body(id).includes(token));
+        if (!slug) return cands;
+        const toks = new Set(slug.split("_"));
+        return cands.filter((id) => body(id).some((t) => toks.has(t)));
+      };
+
       // Exact `domain.<slug><suffix>` wins; otherwise the candidate whose id
       // shares the most tokens with the machine slug. No token overlap -> no
       // pick, so a pinned `machine:` never silently drives another machine.
@@ -166,6 +179,10 @@
         const cands = search(domain, suffix, null);
         return cands.length === 1 ? cands[0] : undefined;
       };
+      const loneToken = (domain, token) => {
+        const cands = searchToken(domain, token, null);
+        return cands.length === 1 ? cands[0] : undefined;
+      };
 
       return {
         product,
@@ -175,7 +192,11 @@
         grinder_ratio: pick("select", "_brew_grinder_ratio", cfg.grinder_ratio, cfg.machine || derived),
         milk: pick("select", "_brew_milk", cfg.milk, cfg.machine || derived),
         milk_foam: pick("select", "_brew_milk_foam", cfg.milk_foam, cfg.machine || derived),
-        bypass: pick("select", "_brew_bypass", cfg.bypass, cfg.machine || derived),
+        bypass:
+          pick("select", "_brew_bypass", cfg.bypass, cfg.machine || derived) ||
+          (cfg.machine || derived
+            ? searchToken("select", "bypass", cfg.machine || derived)[0]
+            : loneToken("select", "bypass")),
         button: pick("button", "_brew", cfg.button, cfg.machine || derived),
         status:
           pick("sensor", "_status", cfg.status, cfg.machine || derived) ||

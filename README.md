@@ -116,6 +116,16 @@ translated message (*The coffee machine is not reachable…*) and marks the
 machine offline immediately, without waiting for the next polls. Other
 brew failures are reported as *Brewing failed: …*.
 
+A machine that refuses Home Assistant's stored pairing is handled like an
+unreachable one: the connectivity sensor turns off and polling continues,
+so a temporary refusal clears up on its own. The first refusal is logged,
+as is the first successful poll after it. Only when the machine keeps
+refusing (at least three times over ten minutes, with no successful poll
+in between) does Home Assistant ask you to
+[re-authenticate](#re-authentication). Switched-off periods in between do
+not reset the count. A machine that accepts the connection but never
+answers the handshake counts as unreachable, not as a refusal.
+
 Home Assistant does not need the machine at startup: when it is off, the
 integration starts with the machine offline. The drinks and their
 parameter ranges come from the bundled machine profile, not from the
@@ -295,6 +305,28 @@ Copy `custom_components/jura/` into your Home Assistant
    example `S8 (EB) [EF1091]` — or pick *Use baseline (no profile)* for
    a generic EF536 fallback. Models without a profile won't get
    per-recipe brew counters or machine-setting entities.
+
+### Re-authentication
+
+If the machine keeps refusing Home Assistant's stored pairing (see
+[Resilience](#resilience)), Home Assistant asks you to re-authenticate Jura
+Connect (under Settings → Devices & services, and as an entry under
+Settings → System → Repairs) instead of failing silently. Make sure the
+machine is switched on and that no other app such as J.O.E. is connected to
+it, then submit:
+
+- Home Assistant first tries the stored pairing again. If the machine
+  accepts it, that's all; the refusal was temporary.
+- Only if the machine still refuses it does Home Assistant pair again,
+  under the same connection name. Press OK when the machine shows the
+  *Connect* prompt. Entities, their history and automations are kept.
+
+Some machines refuse a new pairing under a connection name they still
+hold, without showing a prompt. The form then says so; if it keeps
+happening, remove the integration and add it again, which creates new
+entities.
+
+Fill in the PIN only if you changed the machine's PIN since setup.
 
 ### Advanced settings
 

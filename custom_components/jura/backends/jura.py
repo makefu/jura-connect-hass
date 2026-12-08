@@ -70,6 +70,22 @@ def _resolve_profile_and_name(machine_type: str | None) -> tuple[MachineProfile 
     return profile, friendly
 
 
+def _open_session(client: JuraClient) -> None:
+    """Handshake with the stored pairing, telling a refusal from silence.
+
+    ``PairingTimeout`` (no ``@hp4``/``@hp5`` at all) is a ``HandshakeError``
+    in the library, but nothing refused anything: report it as unreachable
+    -- "timed out" is what the coordinator's offline classifier keys on --
+    and keep :class:`JuraAuthError` for an actual ``@hp5`` refusal.
+    """
+    try:
+        handshake = client.connect()
+    except PairingTimeout as err:
+        raise JuraBackendError(f"handshake timed out: {err}") from err
+    if handshake.state != "CORRECT":
+        raise JuraAuthError(f"handshake state {handshake.state}")
+
+
 class JuraConnectBackend(JuraBackend):
     """Async wrapper around ``jura_connect.JuraClient``."""
 
@@ -128,13 +144,25 @@ class JuraConnectBackend(JuraBackend):
         self.auth_hash = new_hash
         return new_hash
 
+    async def check_pairing(self) -> None:
+        def _do() -> None:
+            client = self._make_client()
+            try:
+                _open_session(client)
+            except HandshakeError as err:
+                raise JuraAuthError(str(err)) from err
+            except OSError as err:
+                raise JuraBackendError(f"I/O error talking to machine: {err}") from err
+            finally:
+                client.close()
+
+        await asyncio.to_thread(_do)
+
     async def fetch(self) -> MachineSnapshot:
         def _do() -> MachineSnapshot:
             client = self._make_client()
             try:
-                handshake = client.connect()
-                if handshake.state != "CORRECT":
-                    raise JuraAuthError(f"handshake state {handshake.state}")
+                _open_session(client)
                 info = client.read_machine_info()
                 # Brew counters are optional — older firmware doesn't
                 # populate the @TR:32 statistics bank, and per the
@@ -220,9 +248,7 @@ class JuraConnectBackend(JuraBackend):
         def _do() -> str:
             client = self._make_client()
             try:
-                handshake = client.connect()
-                if handshake.state != "CORRECT":
-                    raise JuraAuthError(f"handshake state {handshake.state}")
+                _open_session(client)
                 try:
                     client.set_setting(name, value)
                 except ValueError as err:
@@ -254,9 +280,7 @@ class JuraConnectBackend(JuraBackend):
         def _do() -> dict[str, Any]:
             client = self._make_client()
             try:
-                handshake = client.connect()
-                if handshake.state != "CORRECT":
-                    raise JuraAuthError(f"handshake state {handshake.state}")
+                _open_session(client)
                 result = run_named(
                     client,
                     name,
@@ -303,9 +327,7 @@ class JuraConnectBackend(JuraBackend):
             client = self._make_client()
             holder["client"] = client
             try:
-                handshake = client.connect()
-                if handshake.state != "CORRECT":
-                    raise JuraAuthError(f"handshake state {handshake.state}")
+                _open_session(client)
                 ack = client.request(f"@TP:{recipe_hex}", match=BREW_REPLY_MATCH, timeout=self.read_timeout)
                 if ack.lower().startswith("@an:error"):
                     raise JuraBackendError(f"machine refused brew: {ack}")

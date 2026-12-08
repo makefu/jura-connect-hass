@@ -8,16 +8,21 @@ these tests will catch it.
 
 from __future__ import annotations
 
+import socket
+import threading
+
 import pytest
 
 jura_connect = pytest.importorskip("jura_connect")
 simulator = pytest.importorskip("jura_connect.simulator")
 
 from custom_components.jura.backends import jura as jura_backend  # noqa: E402
+from custom_components.jura.backends.base import JuraAuthError, JuraBackendError  # noqa: E402
 from custom_components.jura.backends.jura import (  # noqa: E402
     JuraConnectBackend,
     machine_type_from_article,
 )
+from custom_components.jura.coordinator import _is_offline_error  # noqa: E402
 
 
 @pytest.fixture
@@ -316,6 +321,104 @@ async def test_write_setting_requires_profile(running_simulator):
 
     with pytest.raises(JuraBackendError):
         await backend.write_setting("hardness", "18")
+
+
+@pytest.fixture
+def silent_dongle():
+    """Accepts TCP connections and never answers, like a dongle holding a socket open (PROTOCOL.md §4.5)."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    server.settimeout(0.05)
+    held: list[socket.socket] = []
+    stop = threading.Event()
+
+    def serve():
+        while not stop.is_set():
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                continue
+            held.append(conn)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    yield server.getsockname()
+    stop.set()
+    thread.join()
+    for conn in held:
+        conn.close()
+    server.close()
+
+
+@pytest.fixture
+def quick_handshake(monkeypatch):
+    """The library waits 15 s for a handshake reply; these tests need not."""
+    real_connect = jura_connect.JuraClient.connect
+    monkeypatch.setattr(
+        jura_connect.JuraClient, "connect", lambda self, *, timeout=15.0: real_connect(self, timeout=0.3)
+    )
+
+
+@pytest.mark.parametrize("operation", ["check_pairing", "fetch", "run_named", "write_setting", "follow_brew"])
+async def test_a_silent_handshake_is_unreachable_not_refused(silent_dongle, quick_handshake, operation):
+    """No answer is not the machine saying no: only a refusal may count toward re-authentication."""
+    host, port = silent_dongle
+    backend = JuraConnectBackend(host, port, conn_id="ha-test", auth_hash="a" * 64, machine_type="EF1091")
+    calls = {
+        "check_pairing": backend.check_pairing,
+        "fetch": backend.fetch,
+        "run_named": lambda: backend.run_named("status"),
+        "write_setting": lambda: backend.write_setting("hardness", "12"),
+        "follow_brew": lambda: backend.follow_brew("00", follow_seconds=1, start_timeout=1),
+    }
+
+    with pytest.raises(JuraBackendError) as excinfo:
+        await calls[operation]()
+
+    assert not isinstance(excinfo.value, JuraAuthError)
+    assert _is_offline_error(excinfo.value)
+
+
+async def test_fetch_with_a_refused_hash_raises_auth_error(running_simulator):
+    """The coordinator tells a refusal from an outage by this exception type."""
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+    backend.auth_hash = "0" * 64
+
+    with pytest.raises(JuraAuthError, match="WRONG_HASH"):
+        await backend.fetch()
+
+
+async def test_check_pairing_accepts_the_stored_hash(running_simulator):
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+
+    await backend.check_pairing()
+
+
+async def test_check_pairing_reports_a_refused_hash_as_auth_error(running_simulator):
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+    backend.auth_hash = "0" * 64
+
+    with pytest.raises(JuraAuthError, match="WRONG_HASH"):
+        await backend.check_pairing()
+
+
+async def test_check_pairing_reports_an_unreachable_machine_as_backend_error():
+    """No answer is not a refusal: only the machine saying no may lead to re-pairing."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    backend = JuraConnectBackend("127.0.0.1", closed_port, conn_id="ha-test", auth_hash="a" * 64)
+
+    with pytest.raises(JuraBackendError) as excinfo:
+        await backend.check_pairing()
+    assert not isinstance(excinfo.value, JuraAuthError)
 
 
 async def test_lock_unlock_round_trip(running_simulator):

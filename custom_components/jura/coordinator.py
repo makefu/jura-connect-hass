@@ -80,6 +80,18 @@ FOLLOW_BREW_SECONDS = 120.0
 # Apply the quiet period to every coordinator I/O path, including failures.
 SESSION_COOLDOWN_SECONDS = 10.0
 
+# A refused handshake (@hp5:01, WRONG_HASH) does not prove the pairing is
+# gone: the answer is the same for a forgotten, a stale and a briefly
+# refused pairing, and whether a dongle refuses while another client such
+# as J.O.E. holds its only session is unverified. ConfigEntryAuthFailed
+# stops Home Assistant's polling for good, so a refusal is retried like an
+# unreachable machine. Re-authentication is requested only once the machine
+# has refused at least this many times over at least this long, with no
+# successful poll in between. Switched-off periods do not reset the count:
+# a machine that is only ever on briefly must still get there.
+REFUSED_PAIRING_GRACE_SECONDS = 600.0
+REFUSED_PAIRING_MIN_ATTEMPTS = 3
+
 # errno values that mean "the machine isn't answering" — connection
 # refused, host/network unreachable, timeouts. Anything else (EACCES,
 # EBADF, …) is a programming error and should still surface as
@@ -234,6 +246,10 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
         # tolerated offline poll must not look like a fresh successful read.
         self.last_successful_update: str | None = None
         self.last_poll_success = False
+        # Refused handshakes since the last successful poll; see
+        # REFUSED_PAIRING_GRACE_SECONDS.
+        self._refused_since: float | None = None
+        self._refusals = 0
 
     @staticmethod
     def _entry_seconds(config_entry: ConfigEntry, key: str, default: float) -> float:
@@ -383,7 +399,11 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 snapshot = await self.backend.fetch()
         except JuraAuthError as err:
             self.last_poll_success = False
-            raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
+            if self._pairing_refused_for_good(err):
+                raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
+            # Also at setup: failing setup here would retry it with a fresh
+            # coordinator, restarting the grace every time.
+            return self._handle_offline_poll(err)
         except JuraBackendError as err:
             self.last_poll_success = False
             if _is_offline_error(err):
@@ -395,10 +415,46 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
         self.last_successful_update = datetime.now(UTC).isoformat()
         self.last_poll_success = True
         self._consecutive_offline = 0
+        if self._refused_since is not None:
+            _LOGGER.info("%s accepted the stored pairing again", self.config_entry.data.get(CONF_HOST))
+            self._refused_since = None
+            self._refusals = 0
         # Heating up / rinsing: poll faster so the Brew button returns soon.
         busy = bool(BUSY_ALERTS.intersection(snapshot.active_alerts))
         self.update_interval = timedelta(seconds=BUSY_SCAN_INTERVAL if busy else DEFAULT_SCAN_INTERVAL)
         return snapshot
+
+    def _pairing_refused_for_good(self, err: JuraAuthError) -> bool:
+        """Count a refused handshake; True once re-authentication is due.
+
+        Home Assistant logs nothing for the refusals before that, since they
+        return a snapshot like an offline poll, so the first one is logged
+        here. Its own error at the escalation lacks how long the refusals
+        lasted, which is what tells a lost pairing from a passing one.
+        """
+        now = time.monotonic()
+        host = self.config_entry.data.get(CONF_HOST)
+        if self._refused_since is None:
+            self._refused_since = now
+            _LOGGER.warning(
+                "%s refused the stored pairing (%s); retrying on every poll, and asking to re-authenticate "
+                "if it is still refused after %d minutes",
+                host,
+                err,
+                REFUSED_PAIRING_GRACE_SECONDS // 60,
+            )
+        self._refusals += 1
+        elapsed = now - self._refused_since
+        if self._refusals < REFUSED_PAIRING_MIN_ATTEMPTS or elapsed < REFUSED_PAIRING_GRACE_SECONDS:
+            return False
+        _LOGGER.warning(
+            "%s refused the stored pairing %d times over %d minutes, with no successful poll in between; "
+            "asking to re-authenticate",
+            host,
+            self._refusals,
+            elapsed // 60,
+        )
+        return True
 
     def _handle_offline_poll(self, err: BaseException) -> MachineSnapshot:
         """Classify an offline poll: tolerate a transient blip, else go OFFLINE.

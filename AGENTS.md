@@ -167,14 +167,26 @@ Non-Python files in the package (`manifest.json`, `services.yaml`,
 - **`jura_connect` is synchronous.** All blocking I/O is funnelled through
   `asyncio.to_thread()` in `backends/jura.py`. Do not call `JuraClient`
   directly from coordinator/config-flow code — go through the backend.
-- **One TCP session at a time.** The dongle accepts only one connection;
-  a second one gets `WRONG_HASH`. The backend opens a fresh `JuraClient`
-  per call and closes it again, so the coordinator's polling and any
-  service-triggered commands never race on the wire.
+- **One TCP session at a time.** The dongle serves one session at a time.
+  A session opened right after the previous one closed can be reset
+  (seen on a Z10, the library's PROTOCOL.md §4.5, and on an S8 EB,
+  its docs/captures/2026-08-16-kaffeebert-s8eb.md).
+  Whether a session opened while another client such as J.O.E. holds the
+  dongle is refused with `WRONG_HASH` instead is unverified. The backend
+  opens a fresh `JuraClient` per call and closes it again, so the
+  coordinator's polling and any service-triggered commands never race on
+  the wire, and the coordinator retries a refused handshake like an
+  unreachable machine (`REFUSED_PAIRING_*`) before it asks to
+  re-authenticate.
 - **Pairing needs a human.** The user must press OK on the physical
   machine during the first pair. The config-flow surfaces this via the
   dedicated `pair` step; the resulting auth-hash is stored on the entry
   and reused on subsequent runs.
+- **A refused pairing is not necessarily a lost one.** `@hp5:01`
+  (WRONG_HASH) cannot tell a forgotten pairing from a stale or briefly
+  refused one. The reauth flow therefore retries the stored hash before
+  it re-pairs, and re-pairs under the *same* `conn_id`: entity unique IDs
+  are derived from it, so a new one would orphan every entity.
 - **Discovery is best-effort.** UDP broadcast is unreliable on some
   firmwares (notably TT237W). The flow falls back to a TCP /24 sweep and
   ultimately to manual IP entry.

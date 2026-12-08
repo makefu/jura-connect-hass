@@ -100,6 +100,15 @@ class JuraBackend(ABC):
         """Run the pair flow. Returns the new auth-hash to persist."""
 
     @abstractmethod
+    async def check_pairing(self) -> None:
+        """Open one session with the stored pairing and hang up.
+
+        Raises :class:`JuraAuthError` when the machine refuses the
+        handshake and plain :class:`JuraBackendError` when it cannot be
+        reached, so callers can tell a refusal from silence.
+        """
+
+    @abstractmethod
     async def fetch(self) -> MachineSnapshot:
         """Read status + maintenance counters + percents in one round."""
 

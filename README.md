@@ -116,6 +116,16 @@ translated message (*The coffee machine is not reachable…*) and marks the
 machine offline immediately, without waiting for the next polls. Other
 brew failures are reported as *Brewing failed: …*.
 
+A machine that refuses Home Assistant's stored pairing is handled like an
+unreachable one: the connectivity sensor turns off and polling continues,
+so a temporary refusal clears up on its own. The first refusal is logged,
+as is the first successful poll after it. Only when the machine keeps
+refusing (at least three times over ten minutes, with no successful poll
+in between) does Home Assistant ask you to
+[re-authenticate](#re-authentication). Switched-off periods in between do
+not reset the count. A machine that accepts the connection but never
+answers the handshake counts as unreachable, not as a refusal.
+
 Home Assistant does not need the machine at startup: when it is off, the
 integration starts with the machine offline. The drinks and their
 parameter ranges come from the bundled machine profile, not from the
@@ -298,11 +308,12 @@ Copy `custom_components/jura/` into your Home Assistant
 
 ### Re-authentication
 
-If the machine refuses Home Assistant's stored pairing, Home Assistant asks
-you to re-authenticate Jura Connect (under Settings → Devices & services,
-and as an entry under Settings → System → Repairs) instead of failing
-silently. Make sure the machine is switched on and that no other app such
-as J.O.E. is connected to it, then submit:
+If the machine keeps refusing Home Assistant's stored pairing (see
+[Resilience](#resilience)), Home Assistant asks you to re-authenticate Jura
+Connect (under Settings → Devices & services, and as an entry under
+Settings → System → Repairs) instead of failing silently. Make sure the
+machine is switched on and that no other app such as J.O.E. is connected to
+it, then submit:
 
 - Home Assistant first tries the stored pairing again. If the machine
   accepts it, that's all; the refusal was temporary.

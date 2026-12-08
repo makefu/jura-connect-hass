@@ -13,7 +13,6 @@ from custom_components.jura import coordinator as coordinator_module
 from custom_components.jura.backends.base import JuraAuthError, JuraBackendError
 from custom_components.jura.coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator
 from custom_components.jura.sensor import StateSensor
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
@@ -61,10 +60,11 @@ async def test_success_reports_utc_and_sensor_attributes(mock_backend, fake_conf
 @pytest.mark.parametrize(
     ("failure", "raised"),
     [
-        (JuraAuthError("wrong hash"), ConfigEntryAuthFailed),
         (JuraBackendError("unsupported value"), UpdateFailed),
         (RuntimeError("unexpected parser error"), UpdateFailed),
         (JuraBackendError("connection refused"), None),
+        # A refused handshake is retried like an unreachable machine.
+        (JuraAuthError("wrong hash"), None),
     ],
 )
 async def test_failed_read_never_renews_last_success(mock_backend, fake_config_entry, monkeypatch, failure, raised):
@@ -121,9 +121,9 @@ async def test_offline_then_auth_failure_keeps_stale_poll_health(mock_backend, f
     await coordinator._async_update_data()
     mock_backend.fetch.side_effect = JuraAuthError("wrong hash")
 
-    with pytest.raises(ConfigEntryAuthFailed):
-        await coordinator._async_update_data()
+    snapshot = await coordinator._async_update_data()
 
+    assert snapshot.handshake_state == HANDSHAKE_STATE_OFFLINE
     assert coordinator.last_successful_update == FIRST_READ.isoformat()
     assert coordinator.last_poll_success is False
     clock.assert_called_once()

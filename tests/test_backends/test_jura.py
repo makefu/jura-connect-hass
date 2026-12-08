@@ -380,6 +380,17 @@ async def test_a_silent_handshake_is_unreachable_not_refused(silent_dongle, quic
     assert _is_offline_error(excinfo.value)
 
 
+async def test_fetch_with_a_refused_hash_raises_auth_error(running_simulator):
+    """The coordinator tells a refusal from an outage by this exception type."""
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+    backend.auth_hash = "0" * 64
+
+    with pytest.raises(JuraAuthError, match="WRONG_HASH"):
+        await backend.fetch()
+
+
 async def test_check_pairing_accepts_the_stored_hash(running_simulator):
     host, port = running_simulator.address
     backend = JuraConnectBackend(host, port, conn_id="ha-test")

@@ -56,6 +56,7 @@ from .const import (
     SELECTION_MANUAL,
 )
 from .coordinator import SESSION_COOLDOWN_SECONDS, JuraCoordinator
+from .entity import conn_id_slug
 
 # Narrow seam so tests can record the quiet period instead of waiting it out.
 _sleep = asyncio.sleep
@@ -75,6 +76,10 @@ _REAUTH_ERRORS = {"wrong_pin": "reauth_wrong_pin", "pairing_aborted": "reauth_pa
 
 def _default_conn_id() -> str:
     return f"homeassistant-{uuid.uuid4().hex[:8]}"
+
+
+def _unique_id(connection: Mapping[str, Any]) -> str:
+    return f"{connection[CONF_HOST]}|{connection[CONF_CONN_ID]}"
 
 
 class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -218,6 +223,13 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
     # ------------------------------------------------------------------ #
     async def async_step_pair_progress(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self._pair_task is None:
+            # Before pairing, not only at the end: pairing an already
+            # configured conn_id makes the machine issue a new hash, and the
+            # existing entry's hash would be stale once this flow aborts.
+            await self.async_set_unique_id(_unique_id(self._connection))
+            self._abort_if_unique_id_configured()
+            if self._conn_id_configured():
+                return self.async_abort(reason="already_configured")
             backend = JuraConnectBackend(
                 address=self._connection[CONF_HOST],
                 port=self._connection[CONF_PORT],
@@ -251,6 +263,16 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_show_progress_done(next_step_id="pair_failed")
         self._auth_hash = new_hash
         return self.async_show_progress_done(next_step_id="machine_type")
+
+    def _conn_id_configured(self) -> bool:
+        """Whether an entry already uses this connection name, under any host.
+
+        Entity unique IDs are derived from the connection name alone, so a
+        different spelling of the host, or a new DHCP address, does not make
+        it a different connection.
+        """
+        slug = conn_id_slug(self._connection[CONF_CONN_ID])
+        return any(conn_id_slug(entry.data.get(CONF_CONN_ID, "")) == slug for entry in self._async_current_entries())
 
     def _classify_pair_error(self, err: BaseException) -> None:
         """Map the backend exception to a user-facing error code + message.
@@ -323,8 +345,7 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Final transition: persist the entry."""
-        unique_id = f"{self._connection[CONF_HOST]}|{self._connection[CONF_CONN_ID]}"
-        await self.async_set_unique_id(unique_id)
+        await self.async_set_unique_id(_unique_id(self._connection))
         self._abort_if_unique_id_configured()
 
         data = {**self._connection, CONF_AUTH_HASH: self._auth_hash}

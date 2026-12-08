@@ -7,6 +7,8 @@ import contextlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.data_entry_flow import AbortFlow
 
 from custom_components.jura import config_flow as config_flow_module
 from custom_components.jura.backends.base import JuraAuthError, JuraBackendError
@@ -169,6 +171,61 @@ async def test_manual_step_collects_connection_and_starts_pair(flow):
     assert result["type"] == "progress"
     assert result["step_id"] == "pair_progress"
     assert flow._connection[CONF_HOST] == "192.0.2.30"
+
+
+async def test_manual_setup_of_a_configured_connection_aborts_before_pairing(flow, fake_hass):
+    """Pairing first would make the machine issue a new hash, leaving the existing entry's stale."""
+    fake_hass.config_entries.add(ConfigEntry(entry_id="existing", unique_id="192.0.2.30|homeassistant-abcdef"))
+    flow.hass = fake_hass
+
+    with (
+        patch("custom_components.jura.config_flow.JuraConnectBackend") as factory,
+        pytest.raises(AbortFlow, match="already_configured"),
+    ):
+        await flow.async_step_manual(
+            {CONF_HOST: "192.0.2.30", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "homeassistant-abcdef"}
+        )
+
+    factory.assert_not_called()
+
+
+async def test_the_same_connection_name_under_another_host_aborts_before_pairing(flow, fake_hass):
+    """Entity unique IDs come from the connection name alone, so a host spelling or a new DHCP
+    address is not a new connection: pairing would stale the existing entry, and every entity
+    of the new one would clash with it."""
+    fake_hass.config_entries.add(
+        ConfigEntry(
+            entry_id="existing",
+            unique_id="192.0.2.30|homeassistant-abcdef",
+            data={CONF_HOST: "192.0.2.30", CONF_CONN_ID: "homeassistant-abcdef"},
+        )
+    )
+    flow.hass = fake_hass
+
+    with patch("custom_components.jura.config_flow.JuraConnectBackend") as factory:
+        result = await flow.async_step_manual(
+            {CONF_HOST: "jura.local", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "Homeassistant_ABCDEF"}
+        )
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "already_configured"
+    factory.assert_not_called()
+
+
+async def test_same_machine_under_another_connection_name_still_pairs(flow, fake_hass):
+    fake_hass.config_entries.add(ConfigEntry(entry_id="existing", unique_id="192.0.2.30|homeassistant-abcdef"))
+    flow.hass = fake_hass
+    backend = MagicMock()
+    backend.pair = AsyncMock(return_value="a" * 64)
+
+    with patch("custom_components.jura.config_flow.JuraConnectBackend", return_value=backend):
+        result = await flow.async_step_manual(
+            {CONF_HOST: "192.0.2.30", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "homeassistant-other"}
+        )
+        await result["progress_task"]
+
+    assert result["step_id"] == "pair_progress"
+    backend.pair.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------

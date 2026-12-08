@@ -11,6 +11,11 @@ from .const import CONF_CONN_ID, CONF_HOST, CONF_RETAIN_WHEN_OFFLINE, DEFAULT_RE
 from .coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator
 
 
+def conn_id_slug(conn_id: str) -> str:
+    """The prefix of every entity unique ID: derived from the connection name alone, not the host."""
+    return conn_id.replace("-", "_").lower()
+
+
 class JuraEntity(CoordinatorEntity[JuraCoordinator]):
     """Common base: groups all entities for one machine under one device."""
 
@@ -25,7 +30,7 @@ class JuraEntity(CoordinatorEntity[JuraCoordinator]):
         self._config_entry = config_entry
         host = config_entry.data[CONF_HOST]
         conn_id = config_entry.data[CONF_CONN_ID]
-        self._slug = conn_id.replace("-", "_").lower()
+        self._slug = conn_id_slug(conn_id)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, config_entry.entry_id)},
             name=f"Jura {host}",

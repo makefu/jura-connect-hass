@@ -78,6 +78,16 @@ class ConfigFlowResult(dict):
     pass
 
 
+# --- homeassistant.data_entry_flow ---
+class AbortFlow(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Flow aborted: {reason}")
+        self.reason = reason
+
+
+_make_module("homeassistant.data_entry_flow", AbortFlow=AbortFlow)
+
+
 class _ConfigFlowMeta(type):
     DOMAIN: str | None
 
@@ -106,6 +116,12 @@ class _FakeConfigEntries:
 
     def async_get_known_entry(self, entry_id: str) -> ConfigEntry:
         return self._entries[entry_id]
+
+    def async_entries(self, domain: str | None = None) -> list[ConfigEntry]:
+        return list(self._entries.values())
+
+    def async_entry_for_domain_unique_id(self, domain: str, unique_id: str) -> ConfigEntry | None:
+        return next((e for e in self._entries.values() if e.unique_id == unique_id), None)
 
     def async_update_entry(self, entry: ConfigEntry, *, data=None) -> bool:
         if data is None or dict(data) == dict(entry.data):
@@ -167,8 +183,15 @@ class ConfigFlow(metaclass=_ConfigFlowMeta):
     async def async_set_unique_id(self, unique_id: str) -> None:
         self._unique_id = unique_id
 
+    def _async_current_entries(self, include_ignore: bool | None = None) -> list[ConfigEntry]:
+        return self.hass.config_entries.async_entries(self.DOMAIN)
+
     def _abort_if_unique_id_configured(self) -> None:
-        pass
+        # Home Assistant raises AbortFlow; its flow manager turns that into
+        # an abort result, so a step that raises it does nothing after.
+        unique_id = getattr(self, "_unique_id", None)
+        if unique_id is not None and self.hass.config_entries.async_entry_for_domain_unique_id(self.DOMAIN, unique_id):
+            raise AbortFlow("already_configured")
 
     def async_show_form(self, *, step_id, data_schema=None, errors=None, description_placeholders=None):
         return ConfigFlowResult(
@@ -220,10 +243,11 @@ class OptionsFlowWithConfigEntry(OptionsFlow):
 
 
 class ConfigEntry:
-    def __init__(self, entry_id="test_entry_id", data=None, options=None):
+    def __init__(self, entry_id="test_entry_id", data=None, options=None, unique_id=None):
         self.entry_id = entry_id
         self.data = data or {}
         self.options = options or {}
+        self.unique_id = unique_id
         # Home Assistant fills this while the entry is loaded (add_update_listener).
         self.update_listeners: list = []
         self._unload_callbacks: list = []

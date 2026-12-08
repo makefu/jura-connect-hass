@@ -8,6 +8,7 @@ the approach used by the ha_stadtbibliothek_opus template.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import sys
 from enum import Enum
 from types import ModuleType
@@ -87,11 +88,47 @@ class _ConfigFlowMeta(type):
         return cls
 
 
+class _FakeConfigEntries:
+    """The slice of ``hass.config_entries`` the config flow touches.
+
+    Mirrors Home Assistant's semantics where they matter: ``async_update_entry``
+    returns whether anything changed and, only then, calls the entry's update
+    listeners; reloads are recorded instead of run.
+    """
+
+    def __init__(self, hass) -> None:
+        self._hass = hass
+        self._entries: dict[str, ConfigEntry] = {}
+        self.reloads: list[str] = []
+
+    def add(self, entry: ConfigEntry) -> None:
+        self._entries[entry.entry_id] = entry
+
+    def async_get_known_entry(self, entry_id: str) -> ConfigEntry:
+        return self._entries[entry_id]
+
+    def async_update_entry(self, entry: ConfigEntry, *, data=None) -> bool:
+        if data is None or dict(data) == dict(entry.data):
+            return False
+        entry.data = dict(data)
+        for listener in list(entry.update_listeners):
+            # HA schedules each listener as an eager task: it runs up to its
+            # first await before async_update_entry returns.
+            result = listener(self._hass, entry)
+            if inspect.isawaitable(result):
+                self._hass.async_create_task(result)
+        return True
+
+    def async_schedule_reload(self, entry_id: str) -> None:
+        self.reloads.append(entry_id)
+
+
 class _FakeHass:
     """Hass stub with just the bits the config flow needs."""
 
     def __init__(self) -> None:
         self.data: dict = {}
+        self.config_entries = _FakeConfigEntries(self)
 
     def async_create_task(self, coro):
         import asyncio
@@ -99,9 +136,33 @@ class _FakeHass:
         return asyncio.ensure_future(coro)
 
 
+@pytest.fixture
+def fake_hass() -> _FakeHass:
+    """A fresh hass stub; the class-level ``ConfigFlow.hass`` is shared by every flow."""
+    return _FakeHass()
+
+
 class ConfigFlow(metaclass=_ConfigFlowMeta):
     DOMAIN: str | None = None
     hass = _FakeHass()
+
+    @property
+    def context(self) -> dict:
+        # Home Assistant's flow manager gives every flow its own context.
+        return self.__dict__.setdefault("_context", {})
+
+    @context.setter
+    def context(self, value: dict) -> None:
+        self.__dict__["_context"] = value
+
+    @property
+    def source(self) -> str:
+        return self.context.get("source", "user")
+
+    def _get_reauth_entry(self) -> ConfigEntry:
+        if self.source != "reauth":
+            raise ValueError(f"Source is {self.source}, expected reauth")
+        return self.hass.config_entries.async_get_known_entry(self.context["entry_id"])
 
     async def async_set_unique_id(self, unique_id: str) -> None:
         self._unique_id = unique_id
@@ -163,6 +224,8 @@ class ConfigEntry:
         self.entry_id = entry_id
         self.data = data or {}
         self.options = options or {}
+        # Home Assistant fills this while the entry is loaded (add_update_listener).
+        self.update_listeners: list = []
         self._unload_callbacks: list = []
 
     def async_on_unload(self, func):

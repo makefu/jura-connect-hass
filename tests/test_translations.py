@@ -152,6 +152,21 @@ def test_ef566_product_options_have_translations(catalog_name):
 
 def test_strings_and_en_mirror_match(strings, en):
     assert strings["entity"] == en["entity"]
+    assert strings["config"] == en["config"]
+
+
+@pytest.mark.parametrize("name", ["strings.json", "translations/en.json"])
+def test_reauth_flow_is_worded(name):
+    """Every screen of the re-authentication flow needs text; HA shows raw keys otherwise."""
+    config = _load(name)["config"]
+    confirm = config["step"]["reauth_confirm"]
+    assert confirm["title"]
+    assert "{host}" in confirm["description"]
+    assert confirm["data"]["pin"]
+    assert "{host}" in config["progress"]["reauth"]
+    assert config["abort"]["reauth_successful"]
+    assert config["error"]["reauth_wrong_pin"]
+    assert config["error"]["reauth_pairing_aborted"]
 
 
 @pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])

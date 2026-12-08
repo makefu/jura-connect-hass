@@ -175,6 +175,11 @@ Non-Python files in the package (`manifest.json`, `services.yaml`,
   machine during the first pair. The config-flow surfaces this via the
   dedicated `pair` step; the resulting auth-hash is stored on the entry
   and reused on subsequent runs.
+- **A refused pairing is not necessarily a lost one.** `@hp5:01`
+  (WRONG_HASH) cannot tell a forgotten pairing from a stale or briefly
+  refused one. The reauth flow therefore retries the stored hash before
+  it re-pairs, and re-pairs under the *same* `conn_id`: entity unique IDs
+  are derived from it, so a new one would orphan every entity.
 - **Discovery is best-effort.** UDP broadcast is unreliable on some
   firmwares (notably TT237W). The flow falls back to a TCP /24 sweep and
   ultimately to manual IP entry.

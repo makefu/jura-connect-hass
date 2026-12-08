@@ -144,6 +144,20 @@ class JuraConnectBackend(JuraBackend):
         self.auth_hash = new_hash
         return new_hash
 
+    async def check_pairing(self) -> None:
+        def _do() -> None:
+            client = self._make_client()
+            try:
+                _open_session(client)
+            except HandshakeError as err:
+                raise JuraAuthError(str(err)) from err
+            except OSError as err:
+                raise JuraBackendError(f"I/O error talking to machine: {err}") from err
+            finally:
+                client.close()
+
+        await asyncio.to_thread(_do)
+
     async def fetch(self) -> MachineSnapshot:
         def _do() -> MachineSnapshot:
             client = self._make_client()

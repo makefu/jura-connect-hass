@@ -296,6 +296,27 @@ Copy `custom_components/jura/` into your Home Assistant
    a generic EF536 fallback. Models without a profile won't get
    per-recipe brew counters or machine-setting entities.
 
+### Re-authentication
+
+If the machine refuses Home Assistant's stored pairing, Home Assistant asks
+you to re-authenticate Jura Connect (under Settings → Devices & services,
+and as an entry under Settings → System → Repairs) instead of failing
+silently. Make sure the machine is switched on and that no other app such
+as J.O.E. is connected to it, then submit:
+
+- Home Assistant first tries the stored pairing again. If the machine
+  accepts it, that's all; the refusal was temporary.
+- Only if the machine still refuses it does Home Assistant pair again,
+  under the same connection name. Press OK when the machine shows the
+  *Connect* prompt. Entities, their history and automations are kept.
+
+Some machines refuse a new pairing under a connection name they still
+hold, without showing a prompt. The form then says so; if it keeps
+happening, remove the integration and add it again, which creates new
+entities.
+
+Fill in the PIN only if you changed the machine's PIN since setup.
+
 ### Advanced settings
 
 Settings → Devices & Services → Jura Connect → **⋮ → Configure** opens a

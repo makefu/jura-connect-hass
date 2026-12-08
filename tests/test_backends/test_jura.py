@@ -360,12 +360,13 @@ def quick_handshake(monkeypatch):
     )
 
 
-@pytest.mark.parametrize("operation", ["fetch", "run_named", "write_setting", "follow_brew"])
+@pytest.mark.parametrize("operation", ["check_pairing", "fetch", "run_named", "write_setting", "follow_brew"])
 async def test_a_silent_handshake_is_unreachable_not_refused(silent_dongle, quick_handshake, operation):
     """No answer is not the machine saying no: only a refusal may count toward re-authentication."""
     host, port = silent_dongle
     backend = JuraConnectBackend(host, port, conn_id="ha-test", auth_hash="a" * 64, machine_type="EF1091")
     calls = {
+        "check_pairing": backend.check_pairing,
         "fetch": backend.fetch,
         "run_named": lambda: backend.run_named("status"),
         "write_setting": lambda: backend.write_setting("hardness", "12"),
@@ -377,6 +378,36 @@ async def test_a_silent_handshake_is_unreachable_not_refused(silent_dongle, quic
 
     assert not isinstance(excinfo.value, JuraAuthError)
     assert _is_offline_error(excinfo.value)
+
+
+async def test_check_pairing_accepts_the_stored_hash(running_simulator):
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+
+    await backend.check_pairing()
+
+
+async def test_check_pairing_reports_a_refused_hash_as_auth_error(running_simulator):
+    host, port = running_simulator.address
+    backend = JuraConnectBackend(host, port, conn_id="ha-test")
+    await backend.pair()
+    backend.auth_hash = "0" * 64
+
+    with pytest.raises(JuraAuthError, match="WRONG_HASH"):
+        await backend.check_pairing()
+
+
+async def test_check_pairing_reports_an_unreachable_machine_as_backend_error():
+    """No answer is not a refusal: only the machine saying no may lead to re-pairing."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    backend = JuraConnectBackend("127.0.0.1", closed_port, conn_id="ha-test", auth_hash="a" * 64)
+
+    with pytest.raises(JuraBackendError) as excinfo:
+        await backend.check_pairing()
+    assert not isinstance(excinfo.value, JuraAuthError)
 
 
 async def test_lock_unlock_round_trip(running_simulator):

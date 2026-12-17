@@ -7,7 +7,7 @@ from typing import Literal
 
 from jura_connect.timers import (
     ALL_DAYS_SLOT,
-    TIMER_MODEL,
+    SUPPORTED_TIMER_PROFILES,
     TIMER_SLOTS,
     WEEKDAY_SLOTS,
     WEEKDAYS,
@@ -19,7 +19,7 @@ from jura_connect.timers import (
 __all__ = [
     "ALL_DAYS_SLOT",
     "CONF_WEEKDAY_TIMERS",
-    "TIMER_MODEL",
+    "SUPPORTED_TIMER_PROFILES",
     "TIMER_SLOTS",
     "WEEKDAYS",
     "WEEKDAY_SLOTS",

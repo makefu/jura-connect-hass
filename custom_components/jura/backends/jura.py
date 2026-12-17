@@ -13,7 +13,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable
-from datetime import time
+from datetime import time as local_time
 from typing import Any
 
 from jura_connect import (
@@ -33,7 +33,7 @@ from jura_connect.client import BREW_REPLY_MATCH
 
 from ..timers import (
     ALL_DAYS_SLOT,
-    TIMER_MODEL,
+    SUPPORTED_TIMER_PROFILES,
     WEEKDAY_SLOTS,
     TimerAction,
     TimerSlot,
@@ -104,7 +104,7 @@ class JuraConnectBackend(JuraBackend):
         self.machine_type = machine_type or None
         self.connect_timeout = connect_timeout
         self.read_timeout = read_timeout
-        self.weekday_timers = weekday_timers and self.machine_type == TIMER_MODEL
+        self.weekday_timers = weekday_timers and self.machine_type in SUPPORTED_TIMER_PROFILES
         self._profile, self._machine_type_name = _resolve_profile_and_name(self.machine_type)
 
     def _make_client(self) -> JuraClient:
@@ -265,7 +265,7 @@ class JuraConnectBackend(JuraBackend):
     def _read_timers(client: JuraClient) -> dict[str, TimerSlot]:
         return client.read_weekday_timers()
 
-    async def update_timer(self, slot: str, action: TimerAction, value: time | None) -> TimerUpdate:
+    async def update_timer(self, slot: str, action: TimerAction, value: local_time | None) -> TimerUpdate:
         if not self.weekday_timers or slot not in WEEKDAY_SLOTS.values():
             raise JuraBackendError("Weekday timer address is not enabled for this machine")
 

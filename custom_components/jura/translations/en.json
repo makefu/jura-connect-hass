@@ -67,10 +67,10 @@
                     "retain_when_offline": "Retain last values when offline",
                     "session_cooldown_seconds": "Quiet period between sessions (seconds)",
                     "brew_follow_seconds": "Follow brew progress up to (seconds)",
-                    "weekday_timers": "Weekday switch-on timers (GIGA 6)"
+                    "weekday_timers": "Weekday switch-on timers (GIGA 6, GIGA 10)"
                 },
                 "data_description": {
-                    "weekday_timers": "EF566 test feature. Verify the weekday mapping on the machine before regular use."
+                    "weekday_timers": "EF566 and EF1065 test feature. Verify the weekday mapping on the machine before regular use."
                 }
             }
         }

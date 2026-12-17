@@ -339,10 +339,10 @@
         "step": {
             "init": {
                 "data": {
-                    "weekday_timers": "Wochen-Einschalttimer (GIGA 6)"
+                    "weekday_timers": "Wochen-Einschalttimer (GIGA 6, GIGA 10)"
                 },
                 "data_description": {
-                    "weekday_timers": "Testfunktion für EF566. Vor der regulären Nutzung die Zuordnung der Wochentage am Gerät prüfen."
+                    "weekday_timers": "Testfunktion für EF566 und EF1065. Vor der regulären Nutzung die Zuordnung der Wochentage am Gerät prüfen."
                 }
             }
         }

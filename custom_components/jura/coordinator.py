@@ -48,7 +48,15 @@ from .const import (
     DOMAIN,
     STATE_PRIORITY,
 )
-from .timers import CONF_WEEKDAY_TIMERS, TIMER_MODEL, TIMER_SLOTS, WEEKDAY_SLOTS, TimerAction, TimerSlot, timer_minute
+from .timers import (
+    CONF_WEEKDAY_TIMERS,
+    SUPPORTED_TIMER_PROFILES,
+    TIMER_SLOTS,
+    WEEKDAY_SLOTS,
+    TimerAction,
+    TimerSlot,
+    timer_minute,
+)
 
 # Narrow seam so cooldown tests can fake sleeping without proxying asyncio.
 _sleep = asyncio.sleep
@@ -150,9 +158,9 @@ def _first_by_priority(alerts: set[str]) -> str | None:
 
 
 def weekday_timers_enabled(entry: ConfigEntry) -> bool:
-    """Require explicit opt-in on the hardware-tested GIGA 6 profile."""
+    """Require explicit opt-in on a hardware-tested profile (GIGA 6, GIGA 10)."""
     options = getattr(entry, "options", None) or {}
-    return entry.data.get(CONF_MACHINE_TYPE) == TIMER_MODEL and options.get(CONF_WEEKDAY_TIMERS) is True
+    return entry.data.get(CONF_MACHINE_TYPE) in SUPPORTED_TIMER_PROFILES and options.get(CONF_WEEKDAY_TIMERS) is True
 
 
 class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):

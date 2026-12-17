@@ -46,7 +46,7 @@ from .const import (
     MACHINE_TYPE_NONE,
     SELECTION_MANUAL,
 )
-from .timers import CONF_WEEKDAY_TIMERS, TIMER_MODEL
+from .timers import CONF_WEEKDAY_TIMERS, SUPPORTED_TIMER_PROFILES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -371,7 +371,7 @@ class JuraOptionsFlow(OptionsFlowWithConfigEntry):
                 ): float,
             }
         )
-        if self.config_entry.data.get(CONF_MACHINE_TYPE) == TIMER_MODEL:
+        if self.config_entry.data.get(CONF_MACHINE_TYPE) in SUPPORTED_TIMER_PROFILES:
             schema = schema.extend(
                 {
                     vol.Optional(

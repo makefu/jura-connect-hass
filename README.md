@@ -9,12 +9,8 @@ TT237W series). Built on the reverse-engineered
 directly to the machine's WiFi dongle on TCP/51515. No cloud, no vendor
 account.
 
-This development branch requires the unreleased timer API in
-[`feat/giga6-weekday-timer-api`](https://github.com/martins-netizen/jura-connect/tree/feat/giga6-weekday-timer-api).
-It is not an installable HA release. Before opening the HA follow-up PR,
-raise the dependency floor in both manifests to the actual library release,
-update `flake.lock`, and rerun CI. Local checks use the proposed library
-source through an explicit Nix input override.
+Requires `jura_connect>=0.15.0`. The integration ships the Python dependency
+declaration; Nix users get it pinned via the flake input.
 
 ## Features
 
@@ -77,10 +73,10 @@ source through an explicit Nix input override.
 - **`number.*`** entities for step-slider settings (currently water
   hardness on EF1091) with the min/max/step pulled from the profile XML.
 
-### GIGA 6 weekday switch-on timers
+### GIGA 6 and GIGA 10 weekday switch-on timers
 
-On the GIGA 6 with machine type `EF566`, enable **Weekday switch-on
-timers (experimental)** under **Configure → Advanced settings**. The
+On the GIGA 6 (machine type `EF566`) or the GIGA 10 (`EF1065`), enable
+**Weekday switch-on timers (experimental)** under **Configure → Advanced settings**. The
 device page groups each weekday's switch and time field from Monday to
 Sunday. Changing an enabled timer updates its switch-on time on the
 machine. Changing a

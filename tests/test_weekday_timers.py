@@ -11,7 +11,7 @@ from jura_connect.simulator import SimulatorConfig, run_in_thread
 from custom_components.jura.backends.base import JuraBackendError, MachineSnapshot
 from custom_components.jura.backends.jura import JuraConnectBackend
 from custom_components.jura.const import CONF_CONN_ID, CONF_HOST, CONF_MACHINE_TYPE
-from custom_components.jura.coordinator import JuraCoordinator
+from custom_components.jura.coordinator import JuraCoordinator, weekday_timers_enabled
 from custom_components.jura.switch import WeekdayTimerSwitch
 from custom_components.jura.time import WeekdayTimerTime
 from custom_components.jura.timers import CONF_WEEKDAY_TIMERS, TIMER_SLOTS, TimerSlot, TimerUpdate
@@ -59,12 +59,13 @@ def test_slot_codec_and_minute_precision():
             slot.with_on(invalid).encode()
 
 
-async def test_wire_roundtrip_keeps_other_days_and_switch_off():
+@pytest.mark.parametrize("model", ["EF566", "EF1065"])
+async def test_wire_roundtrip_keeps_other_days_and_switch_off(model):
     raw = {**RAW, "14": "24061E1405"}  # The existing 20:05 switch-off must survive.
     config = SimulatorConfig(require_user_accept=False, allow_setting_writes=True)
     config.settings.update(raw)
     with run_in_thread(config) as sim:
-        backend = JuraConnectBackend(*sim.address, conn_id="timer-test", machine_type="EF566", weekday_timers=True)
+        backend = JuraConnectBackend(*sim.address, conn_id="timer-test", machine_type=model, weekday_timers=True)
         await backend.pair()
         assert (await backend.fetch()).timers["14"] == TimerSlot(time(6, 30), time(20, 5))
         await backend.update_timer("14", "set_time", time(6, 35))
@@ -79,6 +80,21 @@ async def test_wire_roundtrip_keeps_other_days_and_switch_off():
         with pytest.raises(JuraBackendError, match="all-days"):
             await backend.update_timer("14", "disable", None)
         assert config.settings["14"] == "2406281405"
+
+
+@pytest.mark.parametrize(
+    "model,enabled,expected",
+    [
+        ("EF566", True, True),
+        ("EF1065", True, True),
+        ("EF1065", False, False),
+        ("EF1091", True, False),
+    ],
+)
+def test_timers_need_the_option_on_a_library_supported_profile(model, enabled, expected):
+    assert weekday_timers_enabled(timer_entry(model, enabled)) is expected
+    backend = JuraConnectBackend("127.0.0.1", conn_id="timer-test", machine_type=model, weekday_timers=enabled)
+    assert backend.weekday_timers is expected
 
 
 @pytest.mark.parametrize(

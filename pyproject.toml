@@ -7,7 +7,7 @@ name = "ha-jura-connect"
 version = "1.7.0"
 requires-python = ">=3.13"
 dependencies = [
-    "jura_connect>=0.14.0",
+    "jura_connect>=0.15.0",
 ]
 
 [tool.setuptools.packages.find]

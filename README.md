@@ -9,7 +9,7 @@ TT237W series). Built on the reverse-engineered
 directly to the machine's WiFi dongle on TCP/51515. No cloud, no vendor
 account.
 
-Requires `jura_connect>=0.14.0`. The integration ships the Python dependency
+Requires `jura_connect>=0.15.0`. The integration ships the Python dependency
 declaration; Nix users get it pinned via the flake input.
 
 ## Features
@@ -72,6 +72,25 @@ declaration; Nix users get it pinned via the flake input.
   Allowed: german=01, english=02, …" message rather than a backend error.
 - **`number.*`** entities for step-slider settings (currently water
   hardness on EF1091) with the min/max/step pulled from the profile XML.
+
+### GIGA 6 and GIGA 10 weekday switch-on timers
+
+On the GIGA 6 (`EF566`) or GIGA 10 (`EF1065`), open **Configure → Advanced
+settings** and enable **Weekday switch-on timers (GIGA 6, GIGA 10)**.
+This experimental option is off by default. The device page shows a
+switch and a time field for each day, Monday through Sunday.
+
+Set the time in hours and minutes using the machine's local clock. If the
+day is enabled, changing the time updates the machine immediately. If the
+day is disabled, Home Assistant saves the time locally until you turn
+the switch on. Turning it off clears that day's switch-on time on the
+machine and keeps the time in Home Assistant for later use.
+
+The library reads the full schedule before a write and verifies it
+afterward, preserving other weekdays and existing switch-off times.
+If an **All days** timer is set, clear it on the machine before editing
+individual weekdays. Check the machine's clock and weekday mapping
+before relying on the schedule.
 
 ### Diagnostics (collapsed by default)
 

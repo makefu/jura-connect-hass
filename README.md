@@ -75,19 +75,22 @@ declaration; Nix users get it pinned via the flake input.
 
 ### GIGA 6 and GIGA 10 weekday switch-on timers
 
-On the GIGA 6 (machine type `EF566`) or the GIGA 10 (`EF1065`), enable
-**Weekday switch-on timers (experimental)** under **Configure → Advanced settings**. The
-device page groups each weekday's switch and time field from Monday to
-Sunday. Changing an enabled timer updates its switch-on time on the
-machine. Changing a
-disabled timer saves the time in Home Assistant until you turn that
-timer on. Times are hours and minutes on the machine's local clock.
+On the GIGA 6 (`EF566`) or GIGA 10 (`EF1065`), open **Configure → Advanced
+settings** and enable **Weekday switch-on timers (GIGA 6, GIGA 10)**.
+This experimental option is off by default. The device page shows a
+switch and a time field for each day, Monday through Sunday.
 
-The integration reads the complete timer block before writing and verifies
-it afterward. It preserves the switch-off times. Weekday edits are
-blocked while the machine has an **All days** timer. The feature starts
-disabled. This feature uses the machine's existing clock and does not
-synchronise it.
+Set the time in hours and minutes using the machine's local clock. If the
+day is enabled, changing the time updates the machine immediately. If the
+day is disabled, Home Assistant saves the time locally until you turn
+the switch on. Turning it off clears that day's switch-on time on the
+machine and keeps the time in Home Assistant for later use.
+
+The library reads the full schedule before a write and verifies it
+afterward, preserving other weekdays and existing switch-off times.
+If an **All days** timer is set, clear it on the machine before editing
+individual weekdays. Check the machine's clock and weekday mapping
+before relying on the schedule.
 
 ### Diagnostics (collapsed by default)
 

@@ -26,11 +26,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1790959932,
-        "narHash": "sha256-cnItuLf4malTGsvR/o6Vc4uVAd7Vlh7OdAAqNl0l8jo=",
+        "lastModified": 1797494572,
+        "narHash": "sha256-sQIFdDRorWHoeC/LwEymvxrveoi1nYIOh17xbWL0bd8=",
         "owner": "makefu",
         "repo": "jura-connect",
-        "rev": "71723b11fa8fb47b09f9d54a2eb8cb4acba0543b",
+        "rev": "ae41a6a40ed98bea39b2b4544a79cabb4110b3d0",
         "type": "github"
       },
       "original": {

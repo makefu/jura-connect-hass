@@ -9,7 +9,7 @@ TT237W series). Built on the reverse-engineered
 directly to the machine's WiFi dongle on TCP/51515. No cloud, no vendor
 account.
 
-Requires `jura_connect>=0.14.0`. The integration ships the Python dependency
+Requires `jura_connect>=0.15.0`. The integration ships the Python dependency
 declaration; Nix users get it pinned via the flake input.
 
 ## Features
@@ -72,6 +72,51 @@ declaration; Nix users get it pinned via the flake input.
   Allowed: german=01, english=02, …" message rather than a backend error.
 - **`number.*`** entities for step-slider settings (currently water
   hardness on EF1091) with the min/max/step pulled from the profile XML.
+
+### GIGA 6 and GIGA 10 weekday switch-on timers
+
+On the GIGA 6 (`EF566`) or GIGA 10 (`EF1065`), open **Configure → Advanced
+settings** and enable **Weekday switch-on timers (GIGA 6, GIGA 10)**.
+This experimental option is off by default. The device page shows a
+switch and a time field for each day, Monday through Sunday.
+
+Set the time in hours and minutes using the machine's local clock. If the
+day is enabled, changing the time updates the machine immediately. If the
+day is disabled, Home Assistant saves the time locally until you turn
+the switch on. Turning it off clears that day's switch-on time on the
+machine and keeps the time in Home Assistant for later use.
+
+The library reads the full schedule before a write and verifies it
+afterward, preserving other weekdays and existing switch-off times.
+If an **All days** timer is set, clear it on the machine before editing
+individual weekdays. Check the machine's clock and weekday mapping
+before relying on the schedule.
+
+### GIGA 6 and GIGA 10 clock synchronization
+
+Under **Configure → Advanced settings → Clock synchronization**, choose
+**One-off via button** or **Automatic**. The default is **Off**. Both modes
+add a **Synchronize clock with HA** button, a clock-sync status sensor and
+a last-check diagnostic sensor. The timestamp survives restarts.
+
+Automatic mode checks the clock when the machine is ready for coffee on a
+new local day or after a change in UTC offset, including daylight saving
+time changes. Home Assistant supplies the local time in its configured
+time zone. The machine must already be on and have the correct date.
+
+A correction can take about two minutes. The integration checks the date
+and all switch-on and switch-off times, even when the weekday timer option
+is off. It skips writes near midnight and during time zone transitions.
+It also skips any correction that would cross a timer or come within five
+minutes of one. After a correction it reads back the time and verifies
+that the clock advances.
+
+Home Assistant shows the most recent correction for each machine in its
+notification panel, including the previous and new time and whether the
+button or an automatic check triggered it. An unconfirmed correction
+shows a warning with the next check instead. Automatic mode waits for the
+next local day or UTC offset change. The button can start another check
+when the machine is ready. An already correct clock produces no notification.
 
 ### Diagnostics (collapsed by default)
 

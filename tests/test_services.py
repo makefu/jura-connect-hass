@@ -41,6 +41,7 @@ def _hass_with_coordinator(coordinator) -> MagicMock:
 
 def _mock_coordinator() -> MagicMock:
     coordinator = MagicMock()
+    coordinator.timers_enabled = False
     coordinator.async_request_refresh = AsyncMock()
     coordinator.run_command = AsyncMock(return_value={"name": "test", "value": "ok"})
     coordinator.run_brew = AsyncMock(return_value={"ack": "@tp", "frames": []})
@@ -192,6 +193,7 @@ async def test_async_setup_entry_prewarms_profile_off_event_loop(monkeypatch):
     hass.config_entries.async_forward_entry_setups = AsyncMock()
 
     coordinator = MagicMock()
+    coordinator.async_load_timer_times = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.async_load_brew_prefs = AsyncMock()
     monkeypatch.setattr(jura, "JuraCoordinator", lambda *a, **k: coordinator)
@@ -236,6 +238,7 @@ async def test_async_setup_entry_skips_prewarm_without_machine_type(monkeypatch)
     hass.config_entries.async_forward_entry_setups = AsyncMock()
 
     coordinator = MagicMock()
+    coordinator.async_load_timer_times = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.async_load_brew_prefs = AsyncMock()
     monkeypatch.setattr(jura, "JuraCoordinator", lambda *a, **k: coordinator)
@@ -257,6 +260,40 @@ async def test_async_setup_entry_skips_prewarm_without_machine_type(monkeypatch)
 
     assert await jura.async_setup_entry(hass, entry) is True
     assert called["n"] == 0
+
+
+async def test_async_setup_entry_forwards_timer_platforms_when_enabled(monkeypatch):
+    """Opt-in weekday timers must forward the time and switch platforms."""
+    import custom_components.jura as jura
+    from custom_components.jura.const import CONF_MACHINE_TYPE
+
+    hass = MagicMock()
+    hass.data = {}
+
+    async def fake_executor(func, *args):
+        return func(*args)
+
+    hass.async_add_executor_job = fake_executor
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
+
+    coordinator = MagicMock()
+    coordinator.timers_enabled = True
+    coordinator.async_config_entry_first_refresh = AsyncMock()
+    coordinator.async_load_brew_prefs = AsyncMock()
+    coordinator.async_load_timer_times = AsyncMock()
+    monkeypatch.setattr(jura, "JuraCoordinator", lambda *a, **k: coordinator)
+    monkeypatch.setattr(jura, "_register_services", lambda _hass: None)
+    monkeypatch.setattr(jura, "async_setup_lovelace", AsyncMock())
+    monkeypatch.setattr(jura, "load_profile", lambda _machine_type: object())
+
+    entry = MagicMock()
+    entry.entry_id = "e-timers"
+    entry.data = {CONF_MACHINE_TYPE: "EF566"}
+
+    assert await jura.async_setup_entry(hass, entry) is True
+    coordinator.async_load_timer_times.assert_awaited_once()
+    forwarded = hass.config_entries.async_forward_entry_setups.await_args.args[1]
+    assert jura.Platform.TIME in forwarded and jura.Platform.SWITCH in forwarded
 
 
 async def test_async_setup_registers_dashboard_cards_before_any_entry(monkeypatch):

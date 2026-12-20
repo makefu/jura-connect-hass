@@ -27,7 +27,7 @@ try:
     )
 
     from .const import CONF_MACHINE_TYPE, DOMAIN
-    from .coordinator import JuraCoordinator
+    from .coordinator import JuraCoordinator, automatic_clock_sync_enabled, clock_sync_enabled
     from .lovelace import async_setup_lovelace
 
     _HAS_HOMEASSISTANT = True
@@ -205,6 +205,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except KeyError:
             pass  # unknown type -> coordinator disables the brew panel
     coordinator = JuraCoordinator(hass, entry)
+    await coordinator.async_load_timer_times()
+    if clock_sync_enabled(entry):
+        await coordinator.async_load_clock_last_check()
+    if automatic_clock_sync_enabled(entry):
+        await coordinator.async_load_clock_auto_state()
     await coordinator.async_config_entry_first_refresh()
     # Restore persisted per-product brew preferences,
     # keyed by product Code, so the brew panel remembers them across restarts.
@@ -212,7 +217,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _entry_platforms(coordinator))
 
     _register_services(hass)
 
@@ -220,8 +225,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # entry.options on the next entity state write, but a reload guarantees
     # every entity reflects it immediately.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if automatic_clock_sync_enabled(entry):
+        entry.async_on_unload(coordinator.async_add_listener(coordinator.maybe_auto_clock_sync))
+        coordinator.maybe_auto_clock_sync()
 
     return True
+
+
+def _entry_platforms(coordinator: JuraCoordinator) -> list[Platform]:
+    return [*PLATFORMS, Platform.TIME, Platform.SWITCH] if coordinator.timers_enabled else PLATFORMS
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -230,8 +242,10 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Tear down a Jura config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator = _get_coordinator(hass, entry.entry_id)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, _entry_platforms(coordinator))
     if unload_ok:
+        await coordinator.async_cancel_clock_sync()
         hass.data[DOMAIN].pop(entry.entry_id)
     return unload_ok
 

@@ -19,7 +19,7 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/makefu/jura-connect-hass/issues",
   "requirements": [
-    "jura_connect>=0.14.0"
+    "jura_connect>=0.15.0"
   ],
-  "version": "1.7.0"
+  "version": "1.9.0"
 }

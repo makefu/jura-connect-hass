@@ -1,6 +1,6 @@
-"""Button platform: the brew panel's Brew button + per-drink brew buttons.
+"""Brew buttons and optional machine clock synchronization.
 
-Pressing a button PHYSICALLY brews a drink. The panel button reads the
+Pressing a brew button PHYSICALLY brews a drink. The panel button reads the
 machine-wide ``coordinator.brew_selection`` (product plus optional recipe
 parameters staged by the brew selects); each per-drink button instead brews
 its own product with that product's saved prefs (``coordinator.brew_prefs``,
@@ -17,6 +17,7 @@ import logging
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from jura_connect import (
@@ -32,7 +33,7 @@ from jura_connect import (
 
 from .brew import product_prefs
 from .const import DOMAIN
-from .coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator
+from .coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator, clock_sync_enabled
 from .entity import JuraEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +74,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: JuraCoordinator = hass.data[DOMAIN][config_entry.entry_id]
+    if clock_sync_enabled(config_entry):
+        async_add_entities([JuraClockSyncButton(coordinator, config_entry)])
     # No product table (missing jura_connect data / unknown machine type) ->
     # nothing brewable, so no buttons. Mirrors the select/number platforms.
     profile = coordinator.brew_profile
@@ -159,3 +162,22 @@ class JuraProductBrewButton(JuraEntity, ButtonEntity):
                 overrides[kind] = value
         recipe = self._product.build_recipe_hex(overrides)
         await self.coordinator.run_brew(recipe, product=self._product.name)
+
+
+class JuraClockSyncButton(JuraEntity, ButtonEntity):
+    """Start one clock verification and, if needed, correction."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "clock_sync"
+    _attr_icon = "mdi:clock-sync-outline"
+
+    def __init__(self, coordinator: JuraCoordinator, config_entry: ConfigEntry) -> None:
+        super().__init__(coordinator, config_entry)
+        self._attr_unique_id = f"{DOMAIN}_{self._slug}_clock_sync"
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.clock_sync_available
+
+    async def async_press(self) -> None:
+        self.coordinator.start_clock_sync()

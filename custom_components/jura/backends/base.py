@@ -11,7 +11,11 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import time
 from typing import Any
+
+from ..clock import ClockReading, ClockReference, ClockUpdate
+from ..timers import TimerAction, TimerSlot, TimerUpdate
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,7 @@ class MachineSnapshot:
     # Last @TV: ProductProgress.to_dict() seen from a followed brew
     # (see coordinator.run_brew). None until a brew has been followed.
     progress: dict[str, Any] | None = None
+    timers: dict[str, TimerSlot] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -92,8 +97,18 @@ class JuraBrewNotStartedError(JuraBackendError):
     """
 
 
+class ClockWriteUnverified(JuraBackendError):
+    """The clock may have been written; no automatic retry is safe."""
+
+
 class JuraBackend(ABC):
     """Async-facing protocol used by the coordinator and config flow."""
+
+    async def start_clock_sync(self, reference: ClockReference) -> ClockUpdate:
+        raise JuraBackendError("This backend does not support JURA clock synchronization")
+
+    async def read_clock(self, reference: ClockReference) -> ClockReading:
+        raise JuraBackendError("This backend does not support JURA clock verification")
 
     @abstractmethod
     async def pair(self, on_prompt: Callable[[str], None] | None = None) -> str:
@@ -158,3 +173,7 @@ class JuraBackend(ABC):
         ``1E``) and the caller needs the stored form to update the
         in-memory snapshot.
         """
+
+    async def update_timer(self, slot: str, action: TimerAction, value: time | None) -> TimerUpdate:
+        """Read the timer block and verify a single weekday change."""
+        raise JuraBackendError("Weekday timers are not supported by this backend")

@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import json
 import sys
 from enum import Enum
+from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import voluptuous as vol
 
 # ---------------------------------------------------------------------------
 # Stub homeassistant modules
@@ -36,6 +39,8 @@ class Platform:
     SELECT = "select"
     NUMBER = "number"
     BUTTON = "button"
+    TIME = "time"
+    SWITCH = "switch"
 
 
 class EntityCategory(str, Enum):
@@ -245,6 +250,7 @@ class OptionsFlowWithConfigEntry(OptionsFlow):
 class ConfigEntry:
     def __init__(self, entry_id="test_entry_id", data=None, options=None, unique_id=None):
         self.entry_id = entry_id
+        self.title = "JURA"
         self.data = data or {}
         self.options = options or {}
         self.unique_id = unique_id
@@ -272,9 +278,12 @@ class BooleanSelector(dict):
         super().__init__(config or {})
 
 
-class SelectSelector(dict):
-    def __init__(self, config=None):
-        super().__init__(config or {})
+class SelectSelector:
+    def __init__(self, config):
+        self.config = config
+
+    def __call__(self, value):
+        return vol.In(self.config["options"])(value)
 
 
 class SelectSelectorMode(str, Enum):
@@ -296,6 +305,8 @@ _make_module(
     "homeassistant.helpers.selector",
     BooleanSelector=BooleanSelector,
     SelectSelector=SelectSelector,
+    SelectSelectorConfig=dict,
+    SelectSelectorMode=SelectSelectorMode,
     NumberSelector=NumberSelector,
     NumberSelectorConfig=NumberSelectorConfig,
 )
@@ -308,6 +319,10 @@ class HomeAssistantError(Exception):
         self.translation_domain = translation_domain
         self.translation_key = translation_key
         self.translation_placeholders = translation_placeholders
+        if not args and translation_key is not None:
+            # Mirrors HA: a translation-only error still carries a str() form
+            # (the raw key) so test assertions can match it.
+            self.args = (translation_key,)
 
 
 class ConfigEntryAuthFailed(HomeAssistantError):
@@ -481,6 +496,9 @@ class CoordinatorEntity:
         # only needs the method to exist so entities can call it.
         pass
 
+    def _handle_coordinator_update(self):
+        self.async_write_ha_state()
+
 
 _make_module(
     "homeassistant.helpers.update_coordinator",
@@ -559,12 +577,22 @@ class SensorEntity:
         return getattr(self, "_attr_device_class", None)
 
     @property
+    def native_value(self):
+        return getattr(self, "_attr_native_value", None)
+
+    @property
+    def extra_state_attributes(self):
+        return getattr(self, "_attr_extra_state_attributes", None)
+
+    @property
     def entity_category(self):
         return getattr(self, "_attr_entity_category", None)
 
 
 class SensorDeviceClass:
     MONETARY = "monetary"
+    ENUM = "enum"
+    TIMESTAMP = "timestamp"
 
 
 _make_module(
@@ -673,7 +701,17 @@ def _ws_register_command(hass, handler):
     hass.data.setdefault("websocket_api", {})[handler.ws_type] = handler
 
 
+async def _get_translations(hass, language, category, integrations):
+    assert integrations == {"jura"}
+    name = "de" if language == "de" else "en"
+    path = Path(__file__).parents[1] / "custom_components" / "jura" / "translations" / f"{name}.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    return {f"component.jura.{category}.{key}": value for key, value in catalog.get(category, {}).items()}
+
+
+_make_module("homeassistant.helpers.translation", async_get_translations=_get_translations)
 _make_module("homeassistant.components")
+_make_module("homeassistant.components.persistent_notification", async_create=MagicMock())
 _make_module("homeassistant.components.http", StaticPathConfig=StaticPathConfig)
 _make_module("homeassistant.components.frontend", add_extra_js_url=_add_extra_js_url)
 _make_module(
@@ -855,3 +893,28 @@ def no_wall_clock_session_gap(monkeypatch):
     from custom_components.jura import coordinator as coordinator_module
 
     monkeypatch.setattr(coordinator_module, "SESSION_COOLDOWN_SECONDS", 0)
+
+
+# Native weekday timer platforms.
+class TimeEntity:
+    @property
+    def native_value(self):
+        return self._attr_native_value
+
+    @property
+    def entity_category(self):
+        return getattr(self, "_attr_entity_category", None)
+
+
+class SwitchEntity:
+    @property
+    def is_on(self):
+        return self._attr_is_on
+
+    @property
+    def entity_category(self):
+        return getattr(self, "_attr_entity_category", None)
+
+
+_make_module("homeassistant.components.time", TimeEntity=TimeEntity)
+_make_module("homeassistant.components.switch", SwitchEntity=SwitchEntity)

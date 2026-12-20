@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 from jura_connect import load_profile
+from jura_connect.timers import WEEKDAYS
 
+from custom_components.jura.clock import CLOCK_SYNC_MODES, CLOCK_SYNC_STATES
 from custom_components.jura.const import ALERT_BINARY_SENSORS, COUNTER_KEYS, PERCENT_KEYS
 
 _COMPONENT = Path(__file__).resolve().parent.parent / "custom_components" / "jura"
@@ -42,10 +44,19 @@ def en() -> dict:
 # Translation keys the code registers, grouped by platform. Keep this in
 # lock-step with the *_attr_translation_key* values set in the platforms.
 def _expected_keys() -> dict[str, set[str]]:
-    sensor = {"status", "machine_type", "brew_total", "brew_counter", "brew_progress"}
+    sensor = {
+        "status",
+        "machine_type",
+        "brew_total",
+        "brew_counter",
+        "brew_progress",
+        "clock_sync_status",
+        "clock_last_check",
+    }
     sensor |= {f"counter_{k}" for k in COUNTER_KEYS}
     sensor |= {f"percent_{k}" for k in PERCENT_KEYS}
     binary_sensor = {"connectivity", *ALERT_BINARY_SENSORS.keys()}
+    days = {f"weekday_timer_{d}" for d in WEEKDAYS}
     return {
         "sensor": sensor,
         "binary_sensor": binary_sensor,
@@ -61,7 +72,9 @@ def _expected_keys() -> dict[str, set[str]]:
             "brew_bypass",
         },
         "number": {"setting"},
-        "button": {"brew_product"},
+        "button": {"brew_product", "clock_sync"},
+        "time": days,
+        "switch": days,
     }
 
 
@@ -171,7 +184,7 @@ def test_reauth_flow_is_worded(name):
 
 @pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_exception_messages_translated(name):
-    """Brew errors raised with translation_key must resolve in every language."""
+    """Every error raised with translation_key must resolve in every language."""
     exceptions = _load(name)["exceptions"]
     assert set(exceptions) == {
         "machine_unreachable",
@@ -179,8 +192,43 @@ def test_exception_messages_translated(name):
         "brew_in_progress",
         "brew_not_started",
         "brew_failed",
+        "clock_sync_unavailable",
+        "timer_set_time_required",
+        "timer_enable_without_time",
+        "timer_unavailable",
+        "timer_invalid_operation",
+        "timer_all_days_set",
+        "timer_failed",
     }
     assert "{error}" in exceptions["brew_failed"]["message"]
+    assert "{error}" in exceptions["timer_failed"]["message"]
     assert "{state}" in exceptions["machine_not_ready"]["message"]
     for key in ("machine_unreachable", "brew_in_progress", "brew_not_started"):
         assert "{" not in exceptions[key]["message"]
+
+
+@pytest.mark.parametrize("catalog_name", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_clock_sync_status_options_are_translated(catalog_name):
+    catalog = _load(catalog_name)
+    status = catalog["entity"]["sensor"]["clock_sync_status"]
+    assert set(status["state"]) == set(CLOCK_SYNC_STATES)
+    assert set(catalog["selector"]["clock_sync_mode"]["options"]) == set(CLOCK_SYNC_MODES)
+
+
+@pytest.mark.parametrize("catalog_name", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_common_clock_notification_strings(catalog_name):
+    """Every coordinator notification key must exist in every catalog, with
+    the {previous}/{current} placeholders intact."""
+    catalog = _load(catalog_name)
+    common = catalog["common"]
+    assert set(common) == {
+        "clock_automatic",
+        "clock_manual",
+        "clock_corrected",
+        "clock_correction",
+        "clock_unconfirmed",
+        "clock_next_auto",
+        "clock_next_manual",
+    }
+    assert "{previous}" in common["clock_correction"]
+    assert "{current}" in common["clock_correction"]

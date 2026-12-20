@@ -6,6 +6,18 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
 
+## [1.10.1] - 2026-12-20
+
+### Fixed
+
+- With clock synchronization enabled, the integration failed setup with
+  `RuntimeError: Attribute hass is None` and no JURA sensors appeared
+  ([#37](https://github.com/makefu/jura-connect-hass/pull/37),
+  martins-netizen): the clock status sensor wrote its state inside the
+  constructor, before Home Assistant attached the entity. The initial
+  value and attributes are still populated at construction; the state
+  write now happens on coordinator updates only.
+
 ## [1.10.0] - 2026-12-20
 
 ### Added

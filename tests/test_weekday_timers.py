@@ -157,8 +157,9 @@ async def test_staged_time_survives_reload_and_invalidates_stale_snapshot():
     c.async_add_listener(clock._handle_coordinator_update)
     c.async_add_listener(switch._handle_coordinator_update)
     assert clock.available and switch.is_on is False and clock.native_value is None
-    with pytest.raises(HomeAssistantError, match="Set a switch-on time"):
+    with pytest.raises(HomeAssistantError) as exc:
         await switch.async_turn_on()
+    assert exc.value.translation_key == "timer_enable_without_time"
     backend.update_timer.assert_not_awaited()
 
     backend.update_timer.return_value = TimerUpdate(timers, None)
@@ -175,8 +176,14 @@ async def test_staged_time_survives_reload_and_invalidates_stale_snapshot():
     assert switch.is_on and clock.native_value == time(7, 15)
 
     backend.update_timer.side_effect = JuraBackendError("readback not confirmed")
-    with pytest.raises(HomeAssistantError, match="readback"):
+    with pytest.raises(HomeAssistantError, match="timer_failed") as exc:
         await switch.async_turn_off()
+    assert exc.value.translation_key == "timer_failed"
     assert not clock.available and not switch.available and not c.data.timers
-    with pytest.raises(HomeAssistantError, match="unavailable"):
+    with pytest.raises(HomeAssistantError, match="timer_unavailable"):
         await switch.async_turn_on()
+
+    # A plain failed poll (pdecat: ~11x/day on real hardware) also flips the
+    # timer controls unavailable until a fresh, complete timer read succeeds.
+    c.last_poll_success = False
+    assert not clock.available and not switch.available

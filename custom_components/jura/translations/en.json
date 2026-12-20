@@ -409,6 +409,24 @@
         },
         "brew_not_started": {
             "message": "The coffee machine did not start brewing. Is it still heating up or showing a message?"
+        },
+        "timer_set_time_required": {
+            "message": "Select a switch-on time first."
+        },
+        "timer_enable_without_time": {
+            "message": "Set a switch-on time before enabling this timer."
+        },
+        "timer_unavailable": {
+            "message": "The JURA weekday timers are currently unavailable."
+        },
+        "timer_invalid_operation": {
+            "message": "Invalid JURA weekday timer operation."
+        },
+        "timer_all_days_set": {
+            "message": "Clear the All days timer on the machine before editing individual weekdays."
+        },
+        "timer_failed": {
+            "message": "Weekday timer failed: {error}"
         }
     }
 }

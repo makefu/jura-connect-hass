@@ -297,7 +297,7 @@ class JuraConnectBackend(JuraBackend):
         except asyncio.CancelledError:
             try:
                 await task
-            except (JuraBackendError, OSError):
+            except (JuraBackendError, OSError, TimeoutError):
                 _LOGGER.debug("Weekday timer operation ended after cancellation", exc_info=True)
             raise
 

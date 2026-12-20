@@ -333,6 +333,24 @@
         },
         "brew_not_started": {
             "message": "Die Kaffeemaschine hat nicht mit dem Brühen begonnen. Heizt sie noch auf oder zeigt sie eine Meldung an?"
+        },
+        "timer_set_time_required": {
+            "message": "Bitte zuerst eine Einschaltzeit wählen."
+        },
+        "timer_enable_without_time": {
+            "message": "Lege eine Einschaltzeit fest, bevor du diesen Timer einschaltest."
+        },
+        "timer_unavailable": {
+            "message": "Die Wochentimer der JURA sind derzeit nicht verfügbar."
+        },
+        "timer_invalid_operation": {
+            "message": "Ungültiger Wochentimer-Vorgang."
+        },
+        "timer_all_days_set": {
+            "message": "Lösche den Alle-Tage-Timer am Gerät, bevor du einzelne Wochentage bearbeitest."
+        },
+        "timer_failed": {
+            "message": "Wochentimer fehlgeschlagen: {error}"
         }
     },
     "options": {

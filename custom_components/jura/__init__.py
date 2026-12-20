@@ -205,8 +205,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except KeyError:
             pass  # unknown type -> coordinator disables the brew panel
     coordinator = JuraCoordinator(hass, entry)
-    if coordinator.timers_enabled:
-        await coordinator.async_load_timer_times()
+    await coordinator.async_load_timer_times()
     await coordinator.async_config_entry_first_refresh()
     # Restore persisted per-product brew preferences,
     # keyed by product Code, so the brew panel remembers them across restarts.

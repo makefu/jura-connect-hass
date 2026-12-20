@@ -223,6 +223,10 @@ class HomeAssistantError(Exception):
         self.translation_domain = translation_domain
         self.translation_key = translation_key
         self.translation_placeholders = translation_placeholders
+        if not args and translation_key is not None:
+            # Mirrors HA: a translation-only error still carries a str() form
+            # (the raw key) so test assertions can match it.
+            self.args = (translation_key,)
 
 
 class ConfigEntryAuthFailed(HomeAssistantError):
@@ -781,11 +785,19 @@ class TimeEntity:
     def native_value(self):
         return self._attr_native_value
 
+    @property
+    def entity_category(self):
+        return getattr(self, "_attr_entity_category", None)
+
 
 class SwitchEntity:
     @property
     def is_on(self):
         return self._attr_is_on
+
+    @property
+    def entity_category(self):
+        return getattr(self, "_attr_entity_category", None)
 
 
 _make_module("homeassistant.components.time", TimeEntity=TimeEntity)

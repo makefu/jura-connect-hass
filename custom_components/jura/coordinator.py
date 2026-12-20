@@ -354,22 +354,26 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
     async def update_weekday_timer(self, slot: str, action: TimerAction, value: local_time | None = None) -> None:
         """Apply one requested operation against a fresh timer block."""
         if slot not in WEEKDAY_SLOTS.values() or action not in ("set_time", "enable", "disable"):
-            raise HomeAssistantError("Invalid JURA weekday timer operation")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="timer_invalid_operation")
         if action == "set_time":
             if value is None:
-                raise HomeAssistantError("Select a switch-on time")
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="timer_set_time_required")
             try:
                 timer_minute(value)
             except ValueError as err:
-                raise HomeAssistantError(str(err)) from err
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="timer_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
         async with self._machine_session():
             # Recheck after any queued poll, write or cooldown.
             if not self.weekday_timers_available:
-                raise HomeAssistantError("JURA weekday timers are currently unavailable")
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="timer_unavailable")
             if action == "enable":
                 value = self.timer_times.get(slot)
                 if value is None:
-                    raise HomeAssistantError("Set a switch-on time before enabling this timer")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="timer_enable_without_time")
             try:
                 result = await self.backend.update_timer(slot, action, value)
             except (JuraBackendError, asyncio.CancelledError) as err:
@@ -381,7 +385,11 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                     raise
                 if isinstance(err, JuraAuthError):
                     raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
-                raise HomeAssistantError(str(err)) from err
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="timer_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
             staged = None
             if result.slots[slot].on is None:
                 remembered = value if action == "set_time" else result.previous_on

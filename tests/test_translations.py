@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from jura_connect import load_profile
+from jura_connect.timers import WEEKDAYS
 
 from custom_components.jura.const import ALERT_BINARY_SENSORS, COUNTER_KEYS, PERCENT_KEYS
 
@@ -46,6 +47,7 @@ def _expected_keys() -> dict[str, set[str]]:
     sensor |= {f"counter_{k}" for k in COUNTER_KEYS}
     sensor |= {f"percent_{k}" for k in PERCENT_KEYS}
     binary_sensor = {"connectivity", *ALERT_BINARY_SENSORS.keys()}
+    days = {f"weekday_timer_{d}" for d in WEEKDAYS}
     return {
         "sensor": sensor,
         "binary_sensor": binary_sensor,
@@ -62,6 +64,8 @@ def _expected_keys() -> dict[str, set[str]]:
         },
         "number": {"setting"},
         "button": {"brew_product"},
+        "time": days,
+        "switch": days,
     }
 
 
@@ -156,7 +160,7 @@ def test_strings_and_en_mirror_match(strings, en):
 
 @pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_exception_messages_translated(name):
-    """Brew errors raised with translation_key must resolve in every language."""
+    """Every error raised with translation_key must resolve in every language."""
     exceptions = _load(name)["exceptions"]
     assert set(exceptions) == {
         "machine_unreachable",
@@ -164,8 +168,15 @@ def test_exception_messages_translated(name):
         "brew_in_progress",
         "brew_not_started",
         "brew_failed",
+        "timer_set_time_required",
+        "timer_enable_without_time",
+        "timer_unavailable",
+        "timer_invalid_operation",
+        "timer_all_days_set",
+        "timer_failed",
     }
     assert "{error}" in exceptions["brew_failed"]["message"]
+    assert "{error}" in exceptions["timer_failed"]["message"]
     assert "{state}" in exceptions["machine_not_ready"]["message"]
     for key in ("machine_unreachable", "brew_in_progress", "brew_not_started"):
         assert "{" not in exceptions[key]["message"]

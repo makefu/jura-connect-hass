@@ -14,6 +14,7 @@ from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import voluptuous as vol
 
 # ---------------------------------------------------------------------------
 # Stub homeassistant modules
@@ -187,9 +188,12 @@ class BooleanSelector(dict):
         super().__init__(config or {})
 
 
-class SelectSelector(dict):
-    def __init__(self, config=None):
-        super().__init__(config or {})
+class SelectSelector:
+    def __init__(self, config):
+        self.config = config
+
+    def __call__(self, value):
+        return vol.In(self.config["options"])(value)
 
 
 class SelectSelectorMode(str, Enum):
@@ -211,6 +215,8 @@ _make_module(
     "homeassistant.helpers.selector",
     BooleanSelector=BooleanSelector,
     SelectSelector=SelectSelector,
+    SelectSelectorConfig=dict,
+    SelectSelectorMode=SelectSelectorMode,
     NumberSelector=NumberSelector,
     NumberSelectorConfig=NumberSelectorConfig,
 )
@@ -487,6 +493,8 @@ class SensorEntity:
 
 class SensorDeviceClass:
     MONETARY = "monetary"
+    ENUM = "enum"
+    TIMESTAMP = "timestamp"
 
 
 _make_module(

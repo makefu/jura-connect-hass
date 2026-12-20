@@ -16,6 +16,7 @@ import pytest
 from jura_connect import load_profile
 from jura_connect.timers import WEEKDAYS
 
+from custom_components.jura.clock import CLOCK_SYNC_MODES, CLOCK_SYNC_STATES
 from custom_components.jura.const import ALERT_BINARY_SENSORS, COUNTER_KEYS, PERCENT_KEYS
 
 _COMPONENT = Path(__file__).resolve().parent.parent / "custom_components" / "jura"
@@ -43,7 +44,15 @@ def en() -> dict:
 # Translation keys the code registers, grouped by platform. Keep this in
 # lock-step with the *_attr_translation_key* values set in the platforms.
 def _expected_keys() -> dict[str, set[str]]:
-    sensor = {"status", "machine_type", "brew_total", "brew_counter", "brew_progress"}
+    sensor = {
+        "status",
+        "machine_type",
+        "brew_total",
+        "brew_counter",
+        "brew_progress",
+        "clock_sync_status",
+        "clock_last_check",
+    }
     sensor |= {f"counter_{k}" for k in COUNTER_KEYS}
     sensor |= {f"percent_{k}" for k in PERCENT_KEYS}
     binary_sensor = {"connectivity", *ALERT_BINARY_SENSORS.keys()}
@@ -63,7 +72,7 @@ def _expected_keys() -> dict[str, set[str]]:
             "brew_bypass",
         },
         "number": {"setting"},
-        "button": {"brew_product"},
+        "button": {"brew_product", "clock_sync"},
         "time": days,
         "switch": days,
     }
@@ -168,6 +177,7 @@ def test_exception_messages_translated(name):
         "brew_in_progress",
         "brew_not_started",
         "brew_failed",
+        "clock_sync_unavailable",
         "timer_set_time_required",
         "timer_enable_without_time",
         "timer_unavailable",
@@ -180,3 +190,11 @@ def test_exception_messages_translated(name):
     assert "{state}" in exceptions["machine_not_ready"]["message"]
     for key in ("machine_unreachable", "brew_in_progress", "brew_not_started"):
         assert "{" not in exceptions[key]["message"]
+
+
+@pytest.mark.parametrize("catalog_name", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_clock_sync_status_options_are_translated(catalog_name):
+    catalog = _load(catalog_name)
+    status = catalog["entity"]["sensor"]["clock_sync_status"]
+    assert set(status["state"]) == set(CLOCK_SYNC_STATES)
+    assert set(catalog["selector"]["clock_sync_mode"]["options"]) == set(CLOCK_SYNC_MODES)

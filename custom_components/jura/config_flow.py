@@ -27,9 +27,12 @@ from homeassistant.config_entries import (
     OptionsFlowWithConfigEntry,
 )
 from homeassistant.core import callback
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from jura_connect.clock import SUPPORTED_CLOCK_PROFILES
 
 from .backends.base import DiscoveredMachine, JuraAuthError, JuraBackendError
 from .backends.jura import JuraConnectBackend, discover_machines, machine_type_from_article
+from .clock import CLOCK_SYNC_MODES, CONF_CLOCK_SYNC
 from .const import (
     CONF_AUTH_HASH,
     CONF_BREW_FOLLOW_SECONDS,
@@ -379,6 +382,22 @@ class JuraOptionsFlow(OptionsFlowWithConfigEntry):
                         default=self.config_entry.options.get(CONF_WEEKDAY_TIMERS) is True,
                         description={"advanced": True, "selector": {"boolean": {}}},
                     ): bool,
+                }
+            )
+        if self.config_entry.data.get(CONF_MACHINE_TYPE) in SUPPORTED_CLOCK_PROFILES:
+            schema = schema.extend(
+                {
+                    vol.Optional(
+                        CONF_CLOCK_SYNC,
+                        default=self.config_entry.options.get(CONF_CLOCK_SYNC, "off"),
+                        description={"advanced": True},
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(CLOCK_SYNC_MODES),
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key="clock_sync_mode",
+                        )
+                    ),
                 }
             )
         return self.async_show_form(step_id="init", data_schema=schema)

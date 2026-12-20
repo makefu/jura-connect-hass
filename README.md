@@ -92,6 +92,12 @@ If an **All days** timer is set, clear it on the machine before editing
 individual weekdays. Check the machine's clock and weekday mapping
 before relying on the schedule.
 
+Like the other entities, the timer controls keep showing the last schedule
+read from the machine through failed polls (see *Retain last values when
+offline* below). Changes are refused until a poll succeeds again, and after a
+write that could not be confirmed the controls stay unavailable until the
+next complete read.
+
 ### GIGA 6 and GIGA 10 clock synchronization
 
 Under **Configure → Advanced settings → Clock synchronization**, choose

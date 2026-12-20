@@ -17,6 +17,15 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - README **Tested machines** table (S8 EB, Z10, GIGA 6) and a PR template
   listing the test gates.
 
+### Changed
+
+- The weekday timer controls keep showing the last schedule read from the
+  machine through a failed poll, like every other entity under **Retain
+  last values when offline**, instead of going unavailable for a minute
+  about a dozen times a day. Changes are still refused until a poll
+  succeeds again, and a write that could not be confirmed still hides them
+  until the next complete read.
+
 ## [1.10.1] - 2026-12-20
 
 ### Fixed

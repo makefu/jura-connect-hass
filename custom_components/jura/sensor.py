@@ -97,11 +97,11 @@ class JuraClockSyncStatus(JuraEntity, SensorEntity):
         if result.detail is not None:
             attributes["detail"] = result.detail
         self._attr_extra_state_attributes = attributes
-        self.async_write_ha_state()
 
     @callback
     def _handle_coordinator_update(self) -> None:
         self._update_result()
+        self.async_write_ha_state()
 
 
 class JuraClockLastCheck(JuraEntity, SensorEntity):

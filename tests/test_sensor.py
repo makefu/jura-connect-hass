@@ -329,16 +329,21 @@ def test_clock_sync_status_sensor_reports_detail_without_reading(fake_config_ent
     assert s.extra_state_attributes == {"detail": "The JURA clock did not pass the running check"}
 
 
-def test_clock_sync_status_sensor_pushes_state_on_coordinator_update(fake_config_entry):
+def test_clock_sync_status_sensor_only_writes_on_coordinator_update(fake_config_entry, monkeypatch):
     coordinator = MagicMock()
     coordinator.clock_sync_status = ClockSyncStatus()
+    write_state = MagicMock()
+    monkeypatch.setattr(JuraClockSyncStatus, "async_write_ha_state", write_state)
+
+    # HA attaches the entity after construction, so an early state write would fail setup.
     s = JuraClockSyncStatus(coordinator, fake_config_entry)
     assert s.native_value == "not_run"
-    s.async_write_ha_state = MagicMock()
+    write_state.assert_not_called()
+
     coordinator.clock_sync_status = ClockSyncStatus("synchronized")
     s._handle_coordinator_update()
     assert s.native_value == "synchronized"
-    s.async_write_ha_state.assert_called_once()
+    write_state.assert_called_once_with()
 
 
 def test_clock_last_check_sensor_tracks_coordinator(fake_config_entry):

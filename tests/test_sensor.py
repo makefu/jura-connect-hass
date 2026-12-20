@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from datetime import date, datetime, time, timezone
 from unittest.mock import MagicMock
 
 from custom_components.jura import sensor as jura_sensor
+from custom_components.jura.clock import ClockReading, ClockSyncStatus
 from custom_components.jura.const import COUNTER_KEYS, DOMAIN, PERCENT_KEYS, STATE_IDLE
 from custom_components.jura.coordinator import HANDSHAKE_STATE_OFFLINE
 from custom_components.jura.sensor import (
@@ -14,6 +16,8 @@ from custom_components.jura.sensor import (
     BrewProgressSensor,
     BrewTotalSensor,
     CounterSensor,
+    JuraClockLastCheck,
+    JuraClockSyncStatus,
     MachineTypeSensor,
     PercentSensor,
     StateSensor,
@@ -296,3 +300,56 @@ def test_machine_type_sensor_none_without_data(fake_config_entry):
     s = MachineTypeSensor(_make_coordinator(None), fake_config_entry)
     assert s.native_value is None
     assert s.extra_state_attributes == {}
+
+
+# ---------------------------------------------------------------------------
+# Clock synchronization diagnostics
+# ---------------------------------------------------------------------------
+
+
+def test_clock_sync_status_sensor_maps_result(fake_config_entry):
+    reading = ClockReading(time(9, 20), date(2026, 11, 6), (), datetime(2026, 11, 6, 9, 20, 10, tzinfo=timezone.utc))
+    coordinator = MagicMock()
+    coordinator.clock_sync_status = ClockSyncStatus("synchronized", reading)
+    s = JuraClockSyncStatus(coordinator, fake_config_entry)
+    assert s.native_value == "synchronized"
+    assert s.extra_state_attributes == {
+        "jura_time": "09:20",
+        "checked_at": "2026-11-06T09:20:10+00:00",
+    }
+    assert s.entity_category == EntityCategory.DIAGNOSTIC
+    assert s.available is True
+
+
+def test_clock_sync_status_sensor_reports_detail_without_reading(fake_config_entry):
+    coordinator = MagicMock()
+    coordinator.clock_sync_status = ClockSyncStatus("failed", detail="The JURA clock did not pass the running check")
+    s = JuraClockSyncStatus(coordinator, fake_config_entry)
+    assert s.native_value == "failed"
+    assert s.extra_state_attributes == {"detail": "The JURA clock did not pass the running check"}
+
+
+def test_clock_sync_status_sensor_pushes_state_on_coordinator_update(fake_config_entry):
+    coordinator = MagicMock()
+    coordinator.clock_sync_status = ClockSyncStatus()
+    s = JuraClockSyncStatus(coordinator, fake_config_entry)
+    assert s.native_value == "not_run"
+    s.async_write_ha_state = MagicMock()
+    coordinator.clock_sync_status = ClockSyncStatus("synchronized")
+    s._handle_coordinator_update()
+    assert s.native_value == "synchronized"
+    s.async_write_ha_state.assert_called_once()
+
+
+def test_clock_last_check_sensor_tracks_coordinator(fake_config_entry):
+    checked = datetime(2026, 11, 6, 9, 20, 10, tzinfo=timezone.utc)
+    coordinator = MagicMock()
+    coordinator.clock_last_check = None
+    s = JuraClockLastCheck(coordinator, fake_config_entry)
+    assert s.native_value is None
+    s.async_write_ha_state = MagicMock()
+    coordinator.clock_last_check = checked
+    s._handle_coordinator_update()
+    assert s.native_value == checked
+    s.async_write_ha_state.assert_called_once()
+    assert s.entity_category == EntityCategory.DIAGNOSTIC

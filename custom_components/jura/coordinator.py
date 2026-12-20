@@ -381,7 +381,7 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
         snapshot = self.data
         return bool(
             self.timers_enabled
-            and self.clock_sync_status.state != "verifying"
+            and self._clock_sync_task is None
             and self.last_poll_success
             and self.last_update_success
             and snapshot is not None
@@ -605,8 +605,12 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
             await self._async_notify_clock(automatic, update.reading.observed_at, update)
         except (JuraBackendError, ValueError, KeyError, OSError, HomeAssistantError) as err:
             self.clock_sync_status = ClockSyncStatus("failed", detail=str(err))
+            zone = self._clock_auto_zone
+            if zone is None:
+                zone = await self.hass.async_add_executor_job(ZoneInfo, self.hass.config.time_zone)
+                self._clock_auto_zone = zone
+            attempted_at = update.reading.observed_at if update is not None else datetime.now(zone)
             if isinstance(err, ClockWriteUnverified) or (update is not None and update.wrote):
-                attempted_at = update.reading.observed_at if update else datetime.now(self._clock_auto_zone)
                 await self._async_notify_clock(automatic, attempted_at)
             elif reserved_period is not None:
                 # The backend failed before a possible write. Permit a

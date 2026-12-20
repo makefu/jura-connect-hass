@@ -198,3 +198,22 @@ def test_clock_sync_status_options_are_translated(catalog_name):
     status = catalog["entity"]["sensor"]["clock_sync_status"]
     assert set(status["state"]) == set(CLOCK_SYNC_STATES)
     assert set(catalog["selector"]["clock_sync_mode"]["options"]) == set(CLOCK_SYNC_MODES)
+
+
+@pytest.mark.parametrize("catalog_name", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_common_clock_notification_strings(catalog_name):
+    """Every coordinator notification key must exist in every catalog, with
+    the {previous}/{current} placeholders intact."""
+    catalog = _load(catalog_name)
+    common = catalog["common"]
+    assert set(common) == {
+        "clock_automatic",
+        "clock_manual",
+        "clock_corrected",
+        "clock_correction",
+        "clock_unconfirmed",
+        "clock_next_auto",
+        "clock_next_manual",
+    }
+    assert "{previous}" in common["clock_correction"]
+    assert "{current}" in common["clock_correction"]

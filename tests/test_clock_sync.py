@@ -17,6 +17,7 @@ from custom_components.jura.backends import clock as wire
 from custom_components.jura.backends.base import ClockWriteUnverified, JuraBackendError, MachineSnapshot
 from custom_components.jura.backends.jura import JuraConnectBackend
 from custom_components.jura.clock import (
+    CLOCK_AUTO_RETRY_SECONDS,
     ClockReading,
     ClockSyncStatus,
     ClockUpdate,
@@ -294,13 +295,41 @@ async def test_timer_changes_wait_for_running_clock_check():
     c = ready_coordinator(MagicMock(), entry, backend)
     c.data.timers.update({slot: TimerSlot(None, None) for slot in TIMER_ADDRESSES})
     assert c.weekday_timers_available
-    c.clock_sync_status = ClockSyncStatus("verifying")
+    # The gate is the running sync task, not the status string: a stale
+    # "verifying"/"failed" status with no task in flight must not block edits.
+    c._clock_sync_task = asyncio.get_running_loop().create_future()
     assert not c.weekday_timers_available
     with pytest.raises(HomeAssistantError, match="timer_unavailable"):
         await c.update_weekday_timer("14", "disable")
     backend.update_timer.assert_not_called()
-    c.clock_sync_status = ClockSyncStatus("synchronized")
+    c._clock_sync_task = None
     assert c.weekday_timers_available
+    # A failure that leaves the status stuck on "failed" still allows edits.
+    c.clock_sync_status = ClockSyncStatus("failed", detail="The JURA clock did not pass the running check")
+    assert c.weekday_timers_available
+
+
+async def test_unsupported_machine_never_runs_clock_sync():
+    """An EF1091 entry with a stale automatic option must not sync: the
+    profile gate has to hold even when the option was persisted anyway."""
+    hass = MagicMock()
+    hass.config.time_zone = "Europe/Zurich"
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda f, *args: f(*args))
+    entry = ConfigEntry(
+        data={"host": "127.0.0.1", "conn_id": "clock", "machine_type": "EF1091"},
+        options={"clock_sync": "automatic"},
+    )
+    backend = MagicMock()
+    c = ready_coordinator(hass, entry, backend)
+    await c.async_load_clock_auto_state()
+    await c._async_clock_sync(automatic=True)
+    # The profile gate is what EF1091 trips; the coordinator reports the
+    # failure instead of hanging or reserving today's automatic period.
+    assert c.clock_sync_status.state == "failed"
+    assert "no longer ready" in (c.clock_sync_status.detail or "")
+    backend.start_clock_sync.assert_not_called()
+    c.maybe_auto_clock_sync()
+    assert c._clock_sync_task is None
 
 
 @pytest.mark.parametrize("advances", [True, False])
@@ -411,8 +440,13 @@ def test_automatic_start_waits_for_a_fresh_ready_poll(monkeypatch):
     c.data = MachineSnapshot("127.0.0.1", "clock", "CORRECT", ("coffee_ready",))
     c.maybe_auto_clock_sync()
     start.assert_called_once_with(automatic=True)
+    # The retry backoff holds until the stamp passes; a dropped stamp check
+    # would retry the failed automatic sync on every ready poll.
     c.maybe_auto_clock_sync()
     start.assert_called_once()
+    c._clock_auto_retry_at -= CLOCK_AUTO_RETRY_SECONDS + 1
+    c.maybe_auto_clock_sync()
+    assert start.call_count == 2
 
 
 async def test_last_successful_clock_check_survives_reload_and_failed_attempt(monkeypatch):

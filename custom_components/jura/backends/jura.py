@@ -254,7 +254,7 @@ class JuraConnectBackend(JuraBackend):
             # is still holding the dongle or sending the keypad release.
             try:
                 await task
-            except (JuraBackendError, OSError):
+            except (JuraBackendError, OSError, TimeoutError):
                 _LOGGER.debug("JURA clock session ended after cancellation", exc_info=True)
             raise
 

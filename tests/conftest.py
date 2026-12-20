@@ -490,6 +490,14 @@ class SensorEntity:
         return getattr(self, "_attr_device_class", None)
 
     @property
+    def native_value(self):
+        return getattr(self, "_attr_native_value", None)
+
+    @property
+    def extra_state_attributes(self):
+        return getattr(self, "_attr_extra_state_attributes", None)
+
+    @property
     def entity_category(self):
         return getattr(self, "_attr_entity_category", None)
 

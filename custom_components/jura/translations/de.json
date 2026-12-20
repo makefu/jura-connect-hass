@@ -61,7 +61,7 @@
                         "name": "JURA-Uhrzeit"
                     },
                     "checked_at": {
-                        "name": "Geprüft um"
+                        "name": "Geprüft am"
                     },
                     "detail": {
                         "name": "Hinweis"

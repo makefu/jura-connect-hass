@@ -96,8 +96,8 @@ before relying on the schedule.
 
 Under **Configure → Advanced settings → Clock synchronization**, choose
 **One-off via button** or **Automatic**. The default is **Off**. Both modes
-add a **Synchronize clock with HA** button and two diagnostic sensors for
-the result and the last successful check. The timestamp survives restarts.
+add a **Synchronize clock with HA** button, a clock-sync status sensor and
+a last-check diagnostic sensor. The timestamp survives restarts.
 
 Automatic mode checks the clock when the machine is ready for coffee on a
 new local day or after a change in UTC offset, including daylight saving

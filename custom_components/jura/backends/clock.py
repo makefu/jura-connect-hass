@@ -24,8 +24,10 @@ _READBACK_OFFSETS = (0.0, 3.0, 6.0, 10.0)
 def read_clock(client: JuraClient, reference: ClockReference, stop: Event) -> ClockReading:
     if stop.is_set():
         raise JuraBackendError("JURA clock synchronization was cancelled")
-    clock = client.read_clock()
+    # Capture the HA reference BEFORE the wire reads so observed_at means
+    # "sampled when", never trailing the round trips it measures.
     observed_at = reference.now()
+    clock = client.read_clock()
     day = client.read_clock_date()
     timers = client.read_clock_timers()
     reading = ClockReading(clock, day, timers, observed_at)

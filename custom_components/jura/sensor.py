@@ -81,13 +81,19 @@ class JuraClockSyncStatus(JuraEntity, SensorEntity):
     def __init__(self, coordinator: JuraCoordinator, config_entry: ConfigEntry) -> None:
         super().__init__(coordinator, config_entry)
         self._attr_unique_id = f"{DOMAIN}_{self._slug}_clock_sync_status"
-        self._update_result()
+        self._sync_attributes()
 
     @property
     def available(self) -> bool:
         return True
 
-    def _update_result(self) -> None:
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._sync_attributes()
+        # Write only here: the constructor runs before HA sets self.hass.
+        self.async_write_ha_state()
+
+    def _sync_attributes(self) -> None:
         result = self.coordinator.clock_sync_status
         self._attr_native_value = result.state
         attributes: dict[str, str] = {}
@@ -97,11 +103,6 @@ class JuraClockSyncStatus(JuraEntity, SensorEntity):
         if result.detail is not None:
             attributes["detail"] = result.detail
         self._attr_extra_state_attributes = attributes
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_result()
-        self.async_write_ha_state()
 
 
 class JuraClockLastCheck(JuraEntity, SensorEntity):

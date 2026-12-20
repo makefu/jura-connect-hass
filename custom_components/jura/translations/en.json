@@ -39,11 +39,19 @@
                 "data": {
                     "machine_type": "Model"
                 }
+            },
+            "reauth_confirm": {
+                "title": "Reconnect to your coffee machine",
+                "description": "The coffee machine at {host} refused Home Assistant's stored pairing, so Home Assistant stopped reading it.\n\nMake sure the machine is switched on. If another app such as J.O.E. is connected to it, close that app first. Then click Submit.\n\nHome Assistant first tries the stored pairing again. Only if the machine still refuses it does Home Assistant pair again: the machine then normally shows a \"Connect\" prompt, and you press OK on its display.\n\nLeave the PIN empty to keep the one you entered during setup.",
+                "data": {
+                    "pin": "Front-panel PIN"
+                }
             }
         },
         "progress": {
             "discovering": "Searching for Jura coffee machines on your network. This takes up to 5 seconds.",
-            "pairing": "Connecting to {host}.\n\nWalk to your coffee machine — it should be showing a \"Connect\" prompt. Press OK on the machine display to accept this connection.\n\nWaiting up to 60 seconds."
+            "pairing": "Connecting to {host}.\n\nWalk to your coffee machine — it should be showing a \"Connect\" prompt. Press OK on the machine display to accept this connection.\n\nWaiting up to 60 seconds.",
+            "reauth": "Checking whether the machine at {host} still accepts Home Assistant's stored pairing.\n\nIf it doesn't, the machine normally shows a \"Connect\" prompt within a few seconds. Press OK on the machine display. Waiting up to 60 seconds."
         },
         "error": {
             "cannot_connect": "Could not reach the machine. Verify it's powered on, on the same network, and that the IP address is correct.",
@@ -51,11 +59,14 @@
             "pairing_aborted": "The pairing was rejected on the machine (you pressed Cancel, or the Connect dialog timed out). Try again and press OK on the machine.",
             "pairing_rejected": "The machine refused the pairing request. This usually means the Connect dialog never appeared — check that the machine is powered on and reachable.",
             "wrong_pin": "The machine requires a PIN, or the PIN you provided is wrong. Go back to manual setup and enter the correct PIN.",
-            "wrong_hash": "The stored credentials are no longer valid. Remove and re-add the integration to re-pair.",
+            "wrong_hash": "The machine refused the pairing. If another app such as J.O.E. is connected to the machine, close it, then try again.",
+            "reauth_wrong_pin": "The machine refused the PIN. Enter the machine's current PIN above and submit again.",
+            "reauth_pairing_aborted": "The machine did not accept a new pairing. If it showed a \"Connect\" prompt, submit again and press OK this time. If it showed none, it is probably still holding the old pairing for this connection: close any other app connected to it, such as J.O.E., and submit again. If it keeps refusing, remove the integration and add it again; that creates new entities.",
             "unknown": "Unexpected error during pairing."
         },
         "abort": {
-            "already_configured": "This machine is already configured."
+            "already_configured": "This machine is already configured.",
+            "reauth_successful": "Home Assistant is connected to the coffee machine again."
         }
     },
     "options": {

@@ -41,11 +41,13 @@ async def test_async_update_data_returns_snapshot(mock_backend, fake_config_entr
     mock_backend.fetch.assert_awaited_once()
 
 
-async def test_async_update_data_auth_error_raises_auth_failed(mock_backend, fake_config_entry):
+async def test_async_update_data_auth_error_is_retried_before_auth_failed(mock_backend, fake_config_entry):
+    # ConfigEntryAuthFailed stops polling for good; a single refusal is
+    # retried instead (see test_refused_pairing.py for the escalation).
     mock_backend.fetch.side_effect = JuraAuthError("bad hash")
     coordinator = _make_coordinator(mock_backend, fake_config_entry)
-    with pytest.raises(ConfigEntryAuthFailed):
-        await coordinator._async_update_data()
+    snapshot = await coordinator._async_update_data()
+    assert snapshot.handshake_state == HANDSHAKE_STATE_OFFLINE
 
 
 async def test_async_update_data_backend_error_raises_update_failed(mock_backend, fake_config_entry):

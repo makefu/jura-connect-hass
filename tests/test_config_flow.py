@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.data_entry_flow import AbortFlow
 
+from custom_components.jura import config_flow as config_flow_module
 from custom_components.jura.backends.base import JuraAuthError, JuraBackendError
 from custom_components.jura.config_flow import (
     MODE_DISCOVERY,
@@ -20,6 +24,7 @@ from custom_components.jura.const import (
     CONF_MACHINE_TYPE,
     CONF_PIN,
     CONF_PORT,
+    CONF_SESSION_COOLDOWN_SECONDS,
     MACHINE_TYPE_NONE,
     SELECTION_MANUAL,
 )
@@ -166,6 +171,61 @@ async def test_manual_step_collects_connection_and_starts_pair(flow):
     assert result["type"] == "progress"
     assert result["step_id"] == "pair_progress"
     assert flow._connection[CONF_HOST] == "192.0.2.30"
+
+
+async def test_manual_setup_of_a_configured_connection_aborts_before_pairing(flow, fake_hass):
+    """Pairing first would make the machine issue a new hash, leaving the existing entry's stale."""
+    fake_hass.config_entries.add(ConfigEntry(entry_id="existing", unique_id="192.0.2.30|homeassistant-abcdef"))
+    flow.hass = fake_hass
+
+    with (
+        patch("custom_components.jura.config_flow.JuraConnectBackend") as factory,
+        pytest.raises(AbortFlow, match="already_configured"),
+    ):
+        await flow.async_step_manual(
+            {CONF_HOST: "192.0.2.30", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "homeassistant-abcdef"}
+        )
+
+    factory.assert_not_called()
+
+
+async def test_the_same_connection_name_under_another_host_aborts_before_pairing(flow, fake_hass):
+    """Entity unique IDs come from the connection name alone, so a host spelling or a new DHCP
+    address is not a new connection: pairing would stale the existing entry, and every entity
+    of the new one would clash with it."""
+    fake_hass.config_entries.add(
+        ConfigEntry(
+            entry_id="existing",
+            unique_id="192.0.2.30|homeassistant-abcdef",
+            data={CONF_HOST: "192.0.2.30", CONF_CONN_ID: "homeassistant-abcdef"},
+        )
+    )
+    flow.hass = fake_hass
+
+    with patch("custom_components.jura.config_flow.JuraConnectBackend") as factory:
+        result = await flow.async_step_manual(
+            {CONF_HOST: "jura.local", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "Homeassistant_ABCDEF"}
+        )
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "already_configured"
+    factory.assert_not_called()
+
+
+async def test_same_machine_under_another_connection_name_still_pairs(flow, fake_hass):
+    fake_hass.config_entries.add(ConfigEntry(entry_id="existing", unique_id="192.0.2.30|homeassistant-abcdef"))
+    flow.hass = fake_hass
+    backend = MagicMock()
+    backend.pair = AsyncMock(return_value="a" * 64)
+
+    with patch("custom_components.jura.config_flow.JuraConnectBackend", return_value=backend):
+        result = await flow.async_step_manual(
+            {CONF_HOST: "192.0.2.30", CONF_PORT: 51515, CONF_PIN: "", CONF_CONN_ID: "homeassistant-other"}
+        )
+        await result["progress_task"]
+
+    assert result["step_id"] == "pair_progress"
+    backend.pair.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +395,244 @@ async def test_pair_failed_submit_retries(flow):
     assert result["type"] == "progress"
     assert result["step_id"] == "pair_progress"
     pending.cancel()
+
+
+# ---------------------------------------------------------------------------
+# Re-authentication: the machine refused the stored pairing
+# ---------------------------------------------------------------------------
+
+REFUSED = JuraAuthError("handshake state WRONG_HASH")
+
+
+@pytest.fixture
+def quiet_period(monkeypatch) -> list:
+    """Record the flow's sleeps instead of waiting them out."""
+    sleeps: list = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(config_flow_module, "_sleep", fake_sleep)
+    return sleeps
+
+
+@pytest.fixture
+def reauth_flow(fake_hass, fake_config_entry, quiet_period) -> JuraConfigFlow:
+    fake_hass.config_entries.add(fake_config_entry)
+    flow = JuraConfigFlow()
+    flow.hass = fake_hass
+    flow.context = {"source": "reauth", "entry_id": fake_config_entry.entry_id}
+    return flow
+
+
+def _reauth_backend(*, check=None, pair="b" * 64) -> MagicMock:
+    """``check``/``pair``: an exception to raise or a coroutine function to run; ``pair`` may also be the hash."""
+    backend = MagicMock()
+    backend.check_pairing = AsyncMock(side_effect=check)
+    if isinstance(pair, str):
+        backend.pair = AsyncMock(return_value=pair)
+    else:
+        backend.pair = AsyncMock(side_effect=pair)
+    return backend
+
+
+async def _drive_reauth(flow, backend, user_input=None):
+    """Submit the confirm form and run the progress step to completion."""
+    with patch("custom_components.jura.config_flow.JuraConnectBackend", return_value=backend) as factory:
+        progress = await flow.async_step_reauth_confirm(user_input if user_input is not None else {})
+        assert progress["type"] == "progress"
+        assert progress["step_id"] == "reauth_progress"
+        with contextlib.suppress(Exception):
+            await progress["progress_task"]
+        done = await flow.async_step_reauth_progress()
+    assert done["type"] == "progress_done"
+    return factory, done
+
+
+async def test_reauth_asks_before_touching_the_machine(reauth_flow, fake_config_entry):
+    with patch("custom_components.jura.config_flow.JuraConnectBackend") as factory:
+        result = await reauth_flow.async_step_reauth(fake_config_entry.data)
+
+    assert result["type"] == "form"
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {}
+    assert result["description_placeholders"]["host"] == "192.0.2.10"
+    assert CONF_PIN in result["data_schema"].schema
+    factory.assert_not_called()
+
+
+async def test_reauth_keeps_a_pairing_the_machine_accepts_again(reauth_flow, fake_hass, fake_config_entry):
+    """A refusal can be temporary; re-pairing then would only cost a walk to the machine."""
+    stored = dict(fake_config_entry.data)
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    backend = _reauth_backend()
+
+    factory, done = await _drive_reauth(reauth_flow, backend)
+    result = await reauth_flow.async_step_reauth_finish()
+
+    assert done["next_step_id"] == "reauth_finish"
+    factory.assert_called_once_with(
+        address="192.0.2.10", port=51515, pin="", conn_id="homeassistant-test", auth_hash="a" * 64
+    )
+    backend.check_pairing.assert_awaited_once()
+    backend.pair.assert_not_awaited()
+    assert result["type"] == "abort"
+    assert result["reason"] == "reauth_successful"
+    assert fake_config_entry.data == stored
+    # Nothing changed, so no update listener fires: the flow must reload the
+    # entry itself or polling stays stopped after the auth failure.
+    assert fake_hass.config_entries.reloads == [fake_config_entry.entry_id]
+
+
+@pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "setup-failed"])
+async def test_reauth_pairs_again_when_the_machine_still_refuses(reauth_flow, fake_hass, fake_config_entry, loaded):
+    # Like the integration's real listener: Home Assistant runs it eagerly, so
+    # the reload it starts has already unloaded the entry -- and removed the
+    # listener -- by the time async_update_entry returns.
+    listener = MagicMock(side_effect=lambda _hass, entry: entry.update_listeners.clear())
+    if loaded:
+        fake_config_entry.update_listeners.append(listener)
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    backend = _reauth_backend(check=REFUSED, pair="b" * 64)
+
+    _, done = await _drive_reauth(reauth_flow, backend)
+    result = await reauth_flow.async_step_reauth_finish()
+
+    assert done["next_step_id"] == "reauth_finish"
+    backend.pair.assert_awaited_once()
+    assert result["reason"] == "reauth_successful"
+    assert fake_config_entry.data[CONF_AUTH_HASH] == "b" * 64
+    # Same connection name: same slot on the dongle, same unique_id.
+    assert fake_config_entry.data[CONF_CONN_ID] == "homeassistant-test"
+    # Exactly one reload. A loaded entry's own update listener reloads it on
+    # the data change; an entry whose setup failed has no listener.
+    if loaded:
+        listener.assert_called_once_with(fake_hass, fake_config_entry)
+        assert fake_hass.config_entries.reloads == []
+    else:
+        assert fake_hass.config_entries.reloads == [fake_config_entry.entry_id]
+
+
+@pytest.mark.parametrize(
+    ("options", "gap"),
+    [({}, 10.0), ({CONF_SESSION_COOLDOWN_SECONDS: 25.0}, 25.0)],
+    ids=["default", "user-tuned"],
+)
+@pytest.mark.parametrize("stored_accepted", [True, False], ids=["stored-accepted", "re-paired"])
+async def test_reauth_keeps_the_dongle_quiet_between_sessions(
+    reauth_flow, fake_config_entry, monkeypatch, options, gap, stored_accepted
+):
+    """Wi-Fi Connect may reset a session opened right after the previous one closed.
+
+    That includes the first poll of the entry the flow reloads when it finishes.
+    """
+    fake_config_entry.options = options
+    events: list = []
+
+    async def check():
+        events.append("check")
+        if not stored_accepted:
+            raise REFUSED
+
+    async def pair():
+        events.append("pair")
+        return "b" * 64
+
+    async def sleep(seconds):
+        events.append(("sleep", seconds))
+
+    monkeypatch.setattr(config_flow_module, "_sleep", sleep)
+    backend = _reauth_backend(check=check, pair=pair)
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+
+    await _drive_reauth(reauth_flow, backend)
+
+    if stored_accepted:
+        assert events == ["check", ("sleep", gap)]
+    else:
+        assert events == ["check", ("sleep", gap), "pair", ("sleep", gap)]
+
+
+@pytest.mark.parametrize(
+    ("user_input", "expected_pin"),
+    [({}, "1234"), ({CONF_PIN: ""}, "1234"), ({CONF_PIN: "4321"}, "4321")],
+    ids=["no-field", "left-empty", "new-pin"],
+)
+async def test_reauth_pin_field_replaces_the_stored_pin_only_when_filled(
+    reauth_flow, fake_config_entry, user_input, expected_pin
+):
+    fake_config_entry.data[CONF_PIN] = "1234"
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    backend = _reauth_backend(check=JuraAuthError("handshake state WRONG_PIN"))
+
+    factory, _ = await _drive_reauth(reauth_flow, backend, user_input)
+    await reauth_flow.async_step_reauth_finish()
+
+    assert factory.call_args.kwargs["pin"] == expected_pin
+    assert fake_config_entry.data[CONF_PIN] == expected_pin
+
+
+async def test_reauth_retry_with_the_pin_left_empty_uses_the_stored_pin(reauth_flow, fake_config_entry):
+    """A mistyped PIN must not stick to later attempts that leave the field empty."""
+    fake_config_entry.data[CONF_PIN] = "1234"
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    wrong_pin = JuraAuthError("pairing rejected: WRONG_PIN")
+    await _drive_reauth(
+        reauth_flow,
+        _reauth_backend(check=JuraAuthError("handshake state WRONG_PIN"), pair=wrong_pin),
+        {CONF_PIN: "9999"},
+    )
+
+    factory, _ = await _drive_reauth(reauth_flow, _reauth_backend(), {})
+    await reauth_flow.async_step_reauth_finish()
+
+    assert factory.call_args.kwargs["pin"] == "1234"
+    assert fake_config_entry.data[CONF_PIN] == "1234"
+
+
+@pytest.mark.parametrize(
+    ("check", "pair", "expected_code"),
+    [
+        (REFUSED, JuraAuthError("pairing timed out: no @hp4/@hp5 reply within 60.0s"), "pairing_timeout"),
+        # Not the setup text ("you pressed Cancel"): a dongle may refuse to pair
+        # again under a connection name it still holds, without any prompt.
+        (REFUSED, JuraAuthError("pairing rejected: ABORTED"), "reauth_pairing_aborted"),
+        # Not the setup flow's "go back to manual setup": the PIN field is right here.
+        (JuraAuthError("handshake state WRONG_PIN"), JuraAuthError("pairing rejected: WRONG_PIN"), "reauth_wrong_pin"),
+        (JuraBackendError("I/O error talking to machine: [Errno 61] Connection refused"), None, "cannot_connect"),
+    ],
+    ids=["timeout", "aborted", "wrong-pin", "unreachable"],
+)
+async def test_reauth_failure_returns_to_the_form_with_the_reason(
+    reauth_flow, fake_hass, fake_config_entry, check, pair, expected_code
+):
+    stored = dict(fake_config_entry.data)
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    backend = _reauth_backend(check=check, pair=pair)
+
+    _, done = await _drive_reauth(reauth_flow, backend)
+    form = await reauth_flow.async_step_reauth_confirm()
+
+    assert done["next_step_id"] == "reauth_confirm"
+    assert form["type"] == "form"
+    assert form["errors"] == {"base": expected_code}
+    assert fake_config_entry.data == stored
+    assert fake_hass.config_entries.reloads == []
+    if expected_code == "cannot_connect":
+        # No answer is not a refusal: never ask for a new pairing then.
+        backend.pair.assert_not_awaited()
+
+
+async def test_reauth_can_be_retried_after_a_failure(reauth_flow, fake_config_entry):
+    await reauth_flow.async_step_reauth(fake_config_entry.data)
+    await _drive_reauth(reauth_flow, _reauth_backend(check=REFUSED, pair=JuraAuthError("pairing rejected: ABORTED")))
+
+    _, done = await _drive_reauth(reauth_flow, _reauth_backend(check=REFUSED, pair="c" * 64))
+    result = await reauth_flow.async_step_reauth_finish()
+
+    assert done["next_step_id"] == "reauth_finish"
+    assert result["reason"] == "reauth_successful"
+    assert fake_config_entry.data[CONF_AUTH_HASH] == "c" * 64
 
 
 # ---------------------------------------------------------------------------

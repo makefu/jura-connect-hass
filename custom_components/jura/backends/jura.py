@@ -14,7 +14,8 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import time as local_time
-from typing import Any
+from threading import Event
+from typing import Any, TypeVar
 
 from jura_connect import (
     DestructiveCommandError,
@@ -30,7 +31,9 @@ from jura_connect import (
     tcp_probe,
 )
 from jura_connect.client import BREW_REPLY_MATCH
+from jura_connect.clock import SUPPORTED_CLOCK_PROFILES
 
+from ..clock import ClockReading, ClockReference, ClockUpdate
 from ..timers import (
     ALL_DAYS_SLOT,
     SUPPORTED_TIMER_PROFILES,
@@ -48,8 +51,10 @@ from .base import (
     JuraBrewNotStartedError,
     MachineSnapshot,
 )
+from .clock import read_clock, start_clock_sync
 
 _LOGGER = logging.getLogger(__name__)
+_ClockResult = TypeVar("_ClockResult", ClockReading, ClockUpdate)
 
 # Slack on top of follow + start + read timeouts before a brew session that
 # is still blocked counts as stuck and its socket gets closed.
@@ -95,6 +100,7 @@ class JuraConnectBackend(JuraBackend):
         connect_timeout: float = 5.0,
         read_timeout: float = 10.0,
         weekday_timers: bool = False,
+        clock_sync: bool = False,
     ) -> None:
         self.address = address
         self.port = port
@@ -105,6 +111,7 @@ class JuraConnectBackend(JuraBackend):
         self.connect_timeout = connect_timeout
         self.read_timeout = read_timeout
         self.weekday_timers = weekday_timers and self.machine_type in SUPPORTED_TIMER_PROFILES
+        self.clock_sync = clock_sync and self.machine_type in SUPPORTED_CLOCK_PROFILES
         self._profile, self._machine_type_name = _resolve_profile_and_name(self.machine_type)
 
     def _make_client(self) -> JuraClient:
@@ -215,6 +222,47 @@ class JuraConnectBackend(JuraBackend):
 
     async def unlock(self) -> None:
         await self.run_named("unlock")
+
+    async def _clock_operation(self, operation: Callable[[JuraClient, Event], _ClockResult]) -> _ClockResult:
+        if not self.clock_sync:
+            raise JuraBackendError("Clock synchronization is not enabled for this JURA")
+        stop = Event()
+
+        def _do() -> _ClockResult:
+            client = self._make_client()
+            try:
+                if client.connect().state != "CORRECT":
+                    raise JuraAuthError("JURA authentication rejected")
+                return operation(client, stop)
+            except HandshakeError as err:
+                raise JuraAuthError(str(err)) from err
+            except (OSError, ValueError) as err:
+                raise JuraBackendError(f"JURA clock operation failed: {err}") from err
+            finally:
+                try:
+                    client.close()
+                except OSError:
+                    # Preserve the write outcome, especially an uncertain ACK.
+                    _LOGGER.debug("Closing the JURA clock session failed", exc_info=True)
+
+        task = asyncio.create_task(asyncio.to_thread(_do))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            stop.set()
+            # Do not give up the coordinator's session while the worker
+            # is still holding the dongle or sending the keypad release.
+            try:
+                await task
+            except (JuraBackendError, OSError):
+                _LOGGER.debug("JURA clock session ended after cancellation", exc_info=True)
+            raise
+
+    async def start_clock_sync(self, reference: ClockReference) -> ClockUpdate:
+        return await self._clock_operation(lambda client, stop: start_clock_sync(client, reference, stop))
+
+    async def read_clock(self, reference: ClockReference) -> ClockReading:
+        return await self._clock_operation(lambda client, stop: read_clock(client, reference, stop))
 
     async def write_setting(self, name: str, value: str) -> str:
         """Write a setting and return the post-write stored hex.

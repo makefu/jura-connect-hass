@@ -92,6 +92,32 @@ If an **All days** timer is set, clear it on the machine before editing
 individual weekdays. Check the machine's clock and weekday mapping
 before relying on the schedule.
 
+### GIGA 6 and GIGA 10 clock synchronization
+
+Under **Configure → Advanced settings → Clock synchronization**, choose
+**One-off via button** or **Automatic**. The default is **Off**. Both modes
+add a **Synchronize clock with HA** button and two diagnostic sensors for
+the result and the last successful check. The timestamp survives restarts.
+
+Automatic mode checks the clock when the machine is ready for coffee on a
+new local day or after a change in UTC offset, including daylight saving
+time changes. Home Assistant supplies the local time in its configured
+time zone. The machine must already be on and have the correct date.
+
+A correction can take about two minutes. The integration checks the date
+and all switch-on and switch-off times, even when the weekday timer option
+is off. It skips writes near midnight and during time zone transitions.
+It also skips any correction that would cross a timer or come within five
+minutes of one. After a correction it reads back the time and verifies
+that the clock advances.
+
+Home Assistant shows the most recent correction for each machine in its
+notification panel, including the previous and new time and whether the
+button or an automatic check triggered it. An unconfirmed correction
+shows a warning with the next check instead. Automatic mode waits for the
+next local day or UTC offset change. The button can start another check
+when the machine is ready. An already correct clock produces no notification.
+
 ### Diagnostics (collapsed by default)
 
 - **Machine type** — the EF code + friendly name (e.g. `S8 (EB)` with

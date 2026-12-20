@@ -67,10 +67,12 @@
                     "retain_when_offline": "Retain last values when offline",
                     "session_cooldown_seconds": "Quiet period between sessions (seconds)",
                     "brew_follow_seconds": "Follow brew progress up to (seconds)",
-                    "weekday_timers": "Weekday switch-on timers (GIGA 6, GIGA 10)"
+                    "weekday_timers": "Weekday switch-on timers (GIGA 6, GIGA 10)",
+                    "clock_sync": "Clock synchronization (GIGA 6, GIGA 10)"
                 },
                 "data_description": {
-                    "weekday_timers": "EF566 and EF1065 test feature. Verify the weekday mapping on the machine before regular use."
+                    "weekday_timers": "EF566 and EF1065 test feature. Verify the weekday mapping on the machine before regular use.",
+                    "clock_sync": "Synchronize once with the button or automatically when the machine is ready."
                 }
             }
         }
@@ -118,6 +120,31 @@
             },
             "percent_descale": {
                 "name": "Descaling level"
+            },
+            "clock_last_check": {
+                "name": "Last successful clock check"
+            },
+            "clock_sync_status": {
+                "name": "Clock synchronization",
+                "state": {
+                    "not_run": "Not checked since loading",
+                    "checking": "Checking",
+                    "verifying": "Checking clock progression",
+                    "already_aligned": "Already synchronized",
+                    "synchronized": "Synchronized and verified",
+                    "failed": "Check failed"
+                },
+                "state_attributes": {
+                    "jura_time": {
+                        "name": "JURA time"
+                    },
+                    "checked_at": {
+                        "name": "Checked at"
+                    },
+                    "detail": {
+                        "name": "Detail"
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -345,6 +372,9 @@
         "button": {
             "brew_product": {
                 "name": "Brew {product}"
+            },
+            "clock_sync": {
+                "name": "Synchronize clock with HA"
             }
         },
         "time": {
@@ -427,6 +457,27 @@
         },
         "timer_failed": {
             "message": "Weekday timer failed: {error}"
+        },
+        "clock_sync_unavailable": {
+            "message": "Clock synchronization is already running or the JURA is not ready."
         }
+    },
+    "selector": {
+        "clock_sync_mode": {
+            "options": {
+                "off": "Off",
+                "manual": "One-off via button",
+                "automatic": "Automatic"
+            }
+        }
+    },
+    "common": {
+        "clock_automatic": "Automatic",
+        "clock_manual": "Manual",
+        "clock_corrected": "Clock corrected",
+        "clock_correction": "The JURA clock was set from {previous} to {current}. The clock is running and matches Home Assistant.",
+        "clock_unconfirmed": "Clock correction unconfirmed",
+        "clock_next_auto": "Home Assistant could not verify the correction. It will check again on the next day or after a UTC offset change, once the JURA is ready for coffee.",
+        "clock_next_manual": "Home Assistant could not verify the correction. When the JURA is ready for coffee, use the Synchronize clock with HA button to check again."
     }
 }

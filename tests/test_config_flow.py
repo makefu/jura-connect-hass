@@ -421,3 +421,27 @@ def test_config_flow_registers_options_flow(fake_config_entry):
 
     flow = JuraOptionsFlow(fake_config_entry)
     assert flow.config_entry is fake_config_entry
+
+
+@pytest.mark.parametrize("model", ["EF566", "EF1065"])
+async def test_clock_option_is_independent_of_weekday_timers(fake_config_entry, model):
+    from custom_components.jura.config_flow import JuraOptionsFlow
+
+    fake_config_entry.data["machine_type"] = model
+    fake_config_entry.options = {"weekday_timers": True}
+    flow = JuraOptionsFlow(fake_config_entry)
+    form = await flow.async_step_init()
+    schema = form["data_schema"]
+    assert schema({})["clock_sync"] == "off"
+    submitted = schema({"clock_sync": "automatic"})
+    saved = await flow.async_step_init(submitted)
+    assert saved["data"]["clock_sync"] == "automatic"
+    assert saved["data"]["weekday_timers"] is True
+
+
+async def test_unsupported_model_has_no_clock_option(fake_config_entry):
+    from custom_components.jura.config_flow import JuraOptionsFlow
+
+    fake_config_entry.data["machine_type"] = "EF1091"
+    form = await JuraOptionsFlow(fake_config_entry).async_step_init()
+    assert "clock_sync" not in form["data_schema"].schema

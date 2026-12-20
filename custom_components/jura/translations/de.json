@@ -42,6 +42,31 @@
             },
             "percent_descale": {
                 "name": "Entkalkungsstand"
+            },
+            "clock_last_check": {
+                "name": "Letzte erfolgreiche Uhrprüfung"
+            },
+            "clock_sync_status": {
+                "name": "Uhrensynchronisation",
+                "state": {
+                    "not_run": "Seit dem Laden noch nicht geprüft",
+                    "checking": "Prüfung läuft",
+                    "verifying": "Weiterlauf wird geprüft",
+                    "already_aligned": "Uhr stimmt bereits",
+                    "synchronized": "Synchronisiert und geprüft",
+                    "failed": "Prüfung fehlgeschlagen"
+                },
+                "state_attributes": {
+                    "jura_time": {
+                        "name": "JURA-Uhrzeit"
+                    },
+                    "checked_at": {
+                        "name": "Geprüft um"
+                    },
+                    "detail": {
+                        "name": "Hinweis"
+                    }
+                }
             }
         },
         "binary_sensor": {
@@ -269,6 +294,9 @@
         "button": {
             "brew_product": {
                 "name": "Bezug {product}"
+            },
+            "clock_sync": {
+                "name": "Uhr mit HA synchronisieren"
             }
         },
         "time": {
@@ -351,18 +379,41 @@
         },
         "timer_failed": {
             "message": "Wochentimer fehlgeschlagen: {error}"
+        },
+        "clock_sync_unavailable": {
+            "message": "Die Uhrensynchronisation läuft bereits oder die JURA ist noch nicht bereit."
         }
     },
     "options": {
         "step": {
             "init": {
                 "data": {
-                    "weekday_timers": "Wochen-Einschalttimer (GIGA 6, GIGA 10)"
+                    "weekday_timers": "Wochen-Einschalttimer (GIGA 6, GIGA 10)",
+                    "clock_sync": "Uhrensynchronisation (GIGA 6, GIGA 10)"
                 },
                 "data_description": {
-                    "weekday_timers": "Testfunktion für EF566 und EF1065. Vor der regulären Nutzung die Zuordnung der Wochentage am Gerät prüfen."
+                    "weekday_timers": "Testfunktion für EF566 und EF1065. Vor der regulären Nutzung die Zuordnung der Wochentage am Gerät prüfen.",
+                    "clock_sync": "Einmalig per Knopf oder automatisch, sobald die JURA betriebsbereit ist."
                 }
             }
         }
+    },
+    "selector": {
+        "clock_sync_mode": {
+            "options": {
+                "off": "Aus",
+                "manual": "Einmalig per Knopf",
+                "automatic": "Automatisch"
+            }
+        }
+    },
+    "common": {
+        "clock_automatic": "Automatisch",
+        "clock_manual": "Manuell",
+        "clock_corrected": "Uhr korrigiert",
+        "clock_correction": "Die JURA-Uhr wurde von {previous} auf {current} Uhr gestellt. Sie läuft weiter und stimmt mit Home Assistant überein.",
+        "clock_unconfirmed": "Uhrkorrektur nicht bestätigt",
+        "clock_next_auto": "Home Assistant konnte die Korrektur nicht bestätigen. Die nächste automatische Prüfung erfolgt am nächsten Tag oder nach einer Zeitumstellung, sobald die JURA kaffeebereit ist.",
+        "clock_next_manual": "Home Assistant konnte die Korrektur nicht bestätigen. Sobald die JURA kaffeebereit ist, kannst du mit der Taste „Uhr mit HA synchronisieren“ erneut prüfen."
     }
 }

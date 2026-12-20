@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from jura_connect.clock import TIMER_ADDRESSES, parse_clock, parse_date, parse_timer
@@ -128,6 +129,7 @@ async def test_simulator_only_clock_slot_written_and_aligned_is_read_only(monkey
         ref = SimReference()
         result = await backend.start_clock_sync(ref)
         assert result.wrote
+        assert result.previous_clock == time(10, 18)
         assert result.reading.clock == time(9, 20)
         assert cfg.settings["05"] == "220914"
         assert {key: cfg.settings[key] for key in RAW if key != "05"} == {
@@ -264,7 +266,7 @@ async def test_entry_starts_background_check_only_on_first_ready_poll(monkeypatc
     entry.async_create_background_task = lambda hass, coro, name, eager_start: asyncio.create_task(coro)
     backend = MagicMock()
     backend.fetch = AsyncMock(return_value=MachineSnapshot("127.0.0.1", "clock", "CORRECT", ("heating",)))
-    backend.start_clock_sync = AsyncMock(return_value=ClockUpdate(clock_reading(), wrote=False))
+    backend.start_clock_sync = AsyncMock(return_value=ClockUpdate(clock_reading()))
     c = JuraCoordinator(hass, entry, backend=backend)
     monkeypatch.setattr(jura, "JuraCoordinator", lambda *_: c)
     assert await jura.async_setup_entry(hass, entry)
@@ -302,7 +304,10 @@ async def test_timer_changes_wait_for_running_clock_check():
 
 
 @pytest.mark.parametrize("advances", [True, False])
-async def test_ha_system_time_requires_running_readback(monkeypatch, advances):
+@pytest.mark.parametrize("language,automatic", [("de", True), ("en", False)])
+async def test_ha_system_time_requires_running_readback(monkeypatch, advances, language, automatic):
+    notify = MagicMock()
+    monkeypatch.setattr(persistent_notification, "async_create", notify)
     hass = MagicMock()
     hass.config.time_zone = "Europe/Zurich"
     hass.async_add_executor_job = AsyncMock(side_effect=lambda f, *args: f(*args))
@@ -310,7 +315,7 @@ async def test_ha_system_time_requires_running_readback(monkeypatch, advances):
     backend.start_clock_sync = AsyncMock(
         return_value=ClockUpdate(
             clock_reading(clock=(9, 20), observed=datetime(2026, 11, 6, 9, 20, 10, tzinfo=ZONE)),
-            wrote=True,
+            previous_clock=time(10, 18),
         )
     )
     backend.read_clock = AsyncMock(
@@ -322,23 +327,39 @@ async def test_ha_system_time_requires_running_readback(monkeypatch, advances):
     entry = ConfigEntry(
         data={"host": "127.0.0.1", "conn_id": "clock", "machine_type": "EF566"}, options={"clock_sync": "manual"}
     )
+    hass.config.language = language
+    if automatic:
+        entry.options["clock_sync"] = "automatic"
     c = ready_coordinator(hass, entry, backend)
     monkeypatch.setattr("custom_components.jura.coordinator.CLOCK_CHECK_SECONDS", 0)
-    await c._async_clock_sync()
+    await c._async_clock_sync(automatic=automatic)
     backend.start_clock_sync.assert_awaited_once()
     backend.read_clock.assert_awaited_once()
     assert c.clock_sync_status.state == ("synchronized" if advances else "failed")
+    notify.assert_called_once()
+    args, kwargs = notify.call_args
+    assert kwargs["notification_id"] == f"jura_clock_sync_{entry.entry_id}"
+    assert ("Automatisch" if automatic else "Manual") in args[1]
+    assert "2026-11-06" in args[1]
+    if advances:
+        assert "10:18" in args[1] and "09:20" in args[1]
+        assert ("Uhr korrigiert" if automatic else "Clock corrected") in kwargs["title"]
+    else:
+        assert ("nicht bestätigt" if automatic else "unconfirmed") in kwargs["title"]
+        assert ("am nächsten Tag" if automatic else "button") in args[1]
 
 
 @pytest.mark.parametrize("automatic", [True, False], ids=["automatic", "button"])
 @pytest.mark.parametrize("failure", ["preflight", "unverified", "aligned"])
-async def test_automatic_day_state_persists_and_only_defers_known_preflight(automatic, failure):
+async def test_automatic_day_state_persists_and_only_defers_known_preflight(monkeypatch, automatic, failure):
+    notify = MagicMock()
+    monkeypatch.setattr(persistent_notification, "async_create", notify)
     hass = MagicMock()
     hass.config.time_zone = "Europe/Zurich"
     hass.async_add_executor_job = AsyncMock(side_effect=lambda f, *args: f(*args))
     backend = MagicMock()
     backend.start_clock_sync = AsyncMock(
-        return_value=ClockUpdate(clock_reading(), wrote=False),
+        return_value=ClockUpdate(clock_reading()),
         side_effect={
             "preflight": JuraBackendError("No safe window"),
             "unverified": ClockWriteUnverified("Write not confirmed"),
@@ -360,6 +381,12 @@ async def test_automatic_day_state_persists_and_only_defers_known_preflight(auto
     if failure != "preflight":
         await restored._async_clock_sync(automatic=True)
         backend.start_clock_sync.assert_awaited_once()
+    if failure == "unverified":
+        notify.assert_called_once()
+        assert "unconfirmed" in notify.call_args.kwargs["title"]
+        assert "next day" in notify.call_args.args[1]
+    else:
+        notify.assert_not_called()
 
 
 def test_automatic_start_waits_for_a_fresh_ready_poll(monkeypatch):
@@ -397,7 +424,7 @@ async def test_last_successful_clock_check_survives_reload_and_failed_attempt(mo
     )
     reading = clock_reading(clock=(8, 33), observed=datetime(2026, 11, 6, 8, 33, 43, tzinfo=ZONE))
     backend = MagicMock()
-    backend.start_clock_sync = AsyncMock(return_value=ClockUpdate(reading, wrote=False))
+    backend.start_clock_sync = AsyncMock(return_value=ClockUpdate(reading))
 
     c = ready_coordinator(hass, entry, backend)
     await c.async_load_clock_last_check()

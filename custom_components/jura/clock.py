@@ -79,7 +79,11 @@ class ClockReading:
 @dataclass(frozen=True, slots=True)
 class ClockUpdate:
     reading: ClockReading
-    wrote: bool
+    previous_clock: time | None = None
+
+    @property
+    def wrote(self) -> bool:
+        return self.previous_clock is not None
 
 
 @dataclass(frozen=True, slots=True)

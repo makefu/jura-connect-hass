@@ -15,10 +15,12 @@ from datetime import time as local_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from jura_connect import MachineProfile, ProductDef, load_profile
 from jura_connect.clock import SUPPORTED_CLOCK_PROFILES
@@ -39,6 +41,7 @@ from .clock import (
     CONF_CLOCK_SYNC,
     ClockReference,
     ClockSyncStatus,
+    ClockUpdate,
     clock_auto_period,
     clock_machine_ready,
 )
@@ -501,7 +504,10 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
     async def _async_record_clock_check(self, checked_at: datetime) -> None:
         self.clock_last_check = checked_at
         if self._clock_last_check_store is not None:
-            await self._clock_last_check_store.async_save(checked_at.isoformat())
+            try:
+                await self._clock_last_check_store.async_save(checked_at.isoformat())
+            except (OSError, HomeAssistantError):
+                _LOGGER.warning("Could not save the last successful JURA clock check", exc_info=True)
 
     async def async_load_clock_auto_state(self) -> None:
         self._clock_auto_zone = await self.hass.async_add_executor_job(ZoneInfo, self.hass.config.time_zone)
@@ -555,7 +561,7 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
 
     async def _async_clock_sync(self, *, automatic: bool = False) -> None:
         reserved_period: str | None = None
-        wrote = False
+        update: ClockUpdate | None = None
         try:
             async with self._machine_session():
                 zone = await self.hass.async_add_executor_job(ZoneInfo, self.hass.config.time_zone)
@@ -575,7 +581,6 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 if not self._clock_ready() or (automatic and not automatic_clock_sync_enabled(self.config_entry)):
                     raise JuraBackendError("The JURA is no longer ready for clock synchronization")
                 update = await self.backend.start_clock_sync(reference)
-                wrote = update.wrote
             if not update.wrote:
                 self.clock_sync_status = ClockSyncStatus("already_aligned", update.reading)
                 await self._async_record_clock_check(update.reading.observed_at)
@@ -594,12 +599,16 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 or running.clock <= update.reading.clock
                 or not running.matches_ha()
             ):
-                raise ValueError("The JURA clock did not pass the running check; inspect it before trying again")
+                raise ValueError("The JURA clock did not pass the running check")
             self.clock_sync_status = ClockSyncStatus("synchronized", running)
             await self._async_record_clock_check(running.observed_at)
+            await self._async_notify_clock(automatic, update.reading.observed_at, update)
         except (JuraBackendError, ValueError, KeyError, OSError, HomeAssistantError) as err:
             self.clock_sync_status = ClockSyncStatus("failed", detail=str(err))
-            if reserved_period is not None and not wrote and not isinstance(err, ClockWriteUnverified):
+            if isinstance(err, ClockWriteUnverified) or (update is not None and update.wrote):
+                attempted_at = update.reading.observed_at if update else datetime.now(self._clock_auto_zone)
+                await self._async_notify_clock(automatic, attempted_at)
+            elif reserved_period is not None:
                 # The backend failed before a possible write. Permit a
                 # later ready poll to try after the conservative backoff.
                 self._clock_auto_retry_at = time.monotonic() + CLOCK_AUTO_RETRY_SECONDS
@@ -608,6 +617,37 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
             if reserved_period in self._clock_auto_periods:
                 self._clock_auto_retry_at = 0.0
             self.async_update_listeners()
+
+    async def _async_notify_clock(
+        self, automatic: bool, attempted_at: datetime, confirmed: ClockUpdate | None = None
+    ) -> None:
+        """Keep the latest correction or warning in the HA notification panel."""
+        try:
+            translations = await async_get_translations(self.hass, self.hass.config.language, "common", {DOMAIN})
+
+            def text(key: str) -> str:
+                return translations[f"component.{DOMAIN}.common.clock_{key}"]
+
+            trigger = text("automatic" if automatic else "manual")
+            when = attempted_at.isoformat(sep=" ", timespec="minutes")
+            if confirmed is not None and confirmed.previous_clock is not None:
+                title = text("corrected")
+                message = text("correction").format(
+                    previous=confirmed.previous_clock.isoformat(timespec="minutes"),
+                    current=confirmed.reading.clock.isoformat(timespec="minutes"),
+                )
+            else:
+                title = text("unconfirmed")
+                message = text("next_auto" if automatic_clock_sync_enabled(self.config_entry) else "next_manual")
+            persistent_notification.async_create(
+                self.hass,
+                f"{trigger} · {when}\n\n{message}",
+                title=f"{self.config_entry.title} – {title}",
+                notification_id=f"{DOMAIN}_clock_sync_{self.config_entry.entry_id}",
+            )
+        except (KeyError, ValueError, OSError, HomeAssistantError):
+            # A presentation problem must never change the outcome of a write.
+            _LOGGER.warning("Could not display the JURA clock notification", exc_info=True)
 
     async def _save_clock_auto_periods(self, periods: list[str]) -> None:
         if self._clock_auto_store is not None:

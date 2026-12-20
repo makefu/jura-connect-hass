@@ -53,7 +53,7 @@ def start_clock_sync(client: JuraClient, reference: ClockReference, stop: Event)
     if before.day != before.observed_at.date():
         raise JuraBackendError("The JURA and Home Assistant dates differ; set the JURA date on the machine")
     if before.matches_ha():
-        return ClockUpdate(before, wrote=False)
+        return ClockUpdate(before)
     now = reference.now()
     epoch = int(now.timestamp() // 60 + 1) * 60
     target = datetime.fromtimestamp(epoch, reference.zone)
@@ -66,7 +66,7 @@ def start_clock_sync(client: JuraClient, reference: ClockReference, stop: Event)
         raise JuraBackendError("The JURA date or timers changed during the check; no clock write performed")
     validate_write_window(fresh, target)
     if fresh.matches_ha():
-        return ClockUpdate(fresh, wrote=False)
+        return ClockUpdate(fresh)
     _wait_until(reference, epoch + 0.15, stop)
     _check_ready(client, timeout=2)
 
@@ -86,7 +86,7 @@ def start_clock_sync(client: JuraClient, reference: ClockReference, stop: Event)
             client.read_clock()
         settled = read_clock(client, reference, stop)
         if not before.same_schedule(settled) or not settled.matches_ha():
-            raise JuraBackendError("JURA clock write could not be verified; check the machine before trying again")
+            raise JuraBackendError("JURA clock write could not be verified")
     except (JuraBackendError, OSError, ValueError) as err:
         raise ClockWriteUnverified(str(err)) from err
-    return ClockUpdate(settled, wrote=True)
+    return ClockUpdate(settled, previous_clock=fresh.clock)

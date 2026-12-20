@@ -406,5 +406,14 @@
                 "automatic": "Automatisch"
             }
         }
+    },
+    "common": {
+        "clock_automatic": "Automatisch",
+        "clock_manual": "Manuell",
+        "clock_corrected": "Uhr korrigiert",
+        "clock_correction": "Die JURA-Uhr wurde von {previous} auf {current} Uhr gestellt. Sie läuft weiter und stimmt mit Home Assistant überein.",
+        "clock_unconfirmed": "Uhrkorrektur nicht bestätigt",
+        "clock_next_auto": "Home Assistant konnte die Korrektur nicht bestätigen. Die nächste automatische Prüfung erfolgt am nächsten Tag oder nach einer Zeitumstellung, sobald die JURA kaffeebereit ist.",
+        "clock_next_manual": "Home Assistant konnte die Korrektur nicht bestätigen. Sobald die JURA kaffeebereit ist, kannst du mit der Taste „Uhr mit HA synchronisieren“ erneut prüfen."
     }
 }

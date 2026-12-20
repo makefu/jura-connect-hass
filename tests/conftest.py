@@ -8,8 +8,10 @@ the approach used by the ha_stadtbibliothek_opus template.
 from __future__ import annotations
 
 import dataclasses
+import json
 import sys
 from enum import Enum
+from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock
 
@@ -164,6 +166,7 @@ class OptionsFlowWithConfigEntry(OptionsFlow):
 class ConfigEntry:
     def __init__(self, entry_id="test_entry_id", data=None, options=None):
         self.entry_id = entry_id
+        self.title = "JURA"
         self.data = data or {}
         self.options = options or {}
         self._unload_callbacks: list = []
@@ -603,7 +606,17 @@ def _ws_register_command(hass, handler):
     hass.data.setdefault("websocket_api", {})[handler.ws_type] = handler
 
 
+async def _get_translations(hass, language, category, integrations):
+    assert integrations == {"jura"}
+    name = "de" if language == "de" else "en"
+    path = Path(__file__).parents[1] / "custom_components" / "jura" / "translations" / f"{name}.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    return {f"component.jura.{category}.{key}": value for key, value in catalog.get(category, {}).items()}
+
+
+_make_module("homeassistant.helpers.translation", async_get_translations=_get_translations)
 _make_module("homeassistant.components")
+_make_module("homeassistant.components.persistent_notification", async_create=MagicMock())
 _make_module("homeassistant.components.http", StaticPathConfig=StaticPathConfig)
 _make_module("homeassistant.components.frontend", add_extra_js_url=_add_extra_js_url)
 _make_module(

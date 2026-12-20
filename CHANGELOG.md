@@ -6,6 +6,23 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
 
+## [1.8.0] - 2026-12-20
+
+### Added
+
+- **Weekday switch-on timers** for the GIGA 6 (`EF566`) and GIGA 10
+  (`EF1065`), opt-in under **Configure → Advanced settings → Weekday
+  switch-on timers**. Each day gets a `switch.<slug>_weekday_timer_<day>`
+  (enable/disable) and a `time.<slug>_weekday_timer_<day>` (switch-on
+  time). While a day is enabled, changing its time writes the machine
+  immediately; while disabled, the time is staged in Home Assistant and
+  only written when the switch is turned on. Turn-off times and the other
+  weekdays are preserved on every write. An **All days** timer must be
+  cleared on the machine first. The timer entities go unavailable on a
+  failed poll until a fresh, complete timer read succeeds.
+- Requires `jura_connect>=0.15.0` (weekday timer wire API and the
+  `EF1065` profile).
+
 ## [1.7.0] - 2026-11-30
 
 ### Added

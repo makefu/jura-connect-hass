@@ -16,6 +16,8 @@ import pytest
 jura_connect = pytest.importorskip("jura_connect")
 simulator = pytest.importorskip("jura_connect.simulator")
 
+from jura_connect.client import HandshakeError  # noqa: E402
+
 from custom_components.jura.backends import jura as jura_backend  # noqa: E402
 from custom_components.jura.backends.base import JuraAuthError, JuraBackendError  # noqa: E402
 from custom_components.jura.backends.jura import (  # noqa: E402
@@ -419,6 +421,21 @@ async def test_check_pairing_reports_an_unreachable_machine_as_backend_error():
     with pytest.raises(JuraBackendError) as excinfo:
         await backend.check_pairing()
     assert not isinstance(excinfo.value, JuraAuthError)
+
+
+async def test_check_pairing_reports_a_handshake_error_as_auth_error(silent_dongle, quick_handshake, monkeypatch):
+    """The library's HandshakeError re-wrap leg: a non-PairingTimeout handshake
+    failure is still the machine saying no, never an unreachable machine."""
+
+    def refuse(self, *, timeout=15.0):
+        raise HandshakeError("no @hp4/@hp5 answer")
+
+    monkeypatch.setattr(jura_connect.JuraClient, "connect", refuse)
+    host, port = silent_dongle
+    backend = JuraConnectBackend(host, port, conn_id="ha-test", auth_hash="a" * 64)
+
+    with pytest.raises(JuraAuthError, match="no @hp4/@hp5 answer"):
+        await backend.check_pairing()
 
 
 async def test_lock_unlock_round_trip(running_simulator):

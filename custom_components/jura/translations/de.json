@@ -1,4 +1,77 @@
 {
+    "config": {
+        "step": {
+            "user": {
+                "title": "Jura Connect einrichten",
+                "description": "Wie möchtest du deine Kaffeemaschine finden?",
+                "data": {
+                    "mode": "Einrichtungsmethode"
+                }
+            },
+            "no_machines_found": {
+                "title": "Keine Maschinen gefunden",
+                "description": "Es wurden keine JURA-Kaffeemaschinen in deinem Netzwerk gefunden. Prüfe, ob die Maschine eingeschaltet ist und mit demselben WLAN wie Home Assistant verbunden ist. Klicke auf Senden, um die IP-Adresse manuell einzugeben."
+            },
+            "select": {
+                "title": "Maschine wählen",
+                "description": "Diese Maschinen wurden in deinem Netzwerk gefunden:",
+                "data": {
+                    "address": "Maschine"
+                }
+            },
+            "manual": {
+                "title": "Manuelle Einrichtung",
+                "description": "Gib die IP-Adresse deiner Kaffeemaschine ein. Das WLAN-Modul lauscht standardmäßig auf TCP-Port 51515. Lass das PIN-Feld leer, solange du auf der Maschine keine gesetzt hast.",
+                "data": {
+                    "host": "IP-Adresse",
+                    "port": "TCP-Port",
+                    "pin": "Bedienfeld-PIN",
+                    "conn_id": "Verbindungsname"
+                }
+            },
+            "pair_failed": {
+                "title": "Kopplung fehlgeschlagen",
+                "description": "Kopplung mit der Maschine unter {host} ist fehlgeschlagen.\n\nDetails: {error}\n\nKlicke auf Senden, um es erneut zu versuchen."
+            },
+            "machine_type": {
+                "title": "Wähle dein JURA-Modell",
+                "description": "Die richtige Auswahl lässt Home Assistant Bezugszähler und Statusmeldungen mit den Produktnamen deiner Maschine anzeigen. Automatisch erkannt: {detected}.\n\nLass „Ohne Profil (Basiszuordnung)“ ausgewählt, wenn deine Maschine nicht in der Liste steht — die Integration fällt dann auf eine allgemeine EF536-Zuordnung zurück.",
+                "data": {
+                    "machine_type": "Modell"
+                }
+            },
+            "reauth_confirm": {
+                "title": "Neu verbinden mit deiner Kaffeemaschine",
+                "description": "Die Kaffeemaschine unter {host} hat die gespeicherte Verbindung von Home Assistant abgelehnt, deshalb hat Home Assistant das Auslesen beendet.\n\nStelle sicher, dass die Maschine eingeschaltet ist. Ist eine andere App wie J.O.E. verbunden, schließe sie zuerst. Klicke dann auf Senden.\n\nHome Assistant versucht zuerst, die gespeicherte Verbindung erneut zu benutzen. Nur wenn die Maschine sie weiter ablehnt, koppelt Home Assistant neu: dann zeigt die Maschine normalerweise eine „Verbinden“-Aufforderung, und du bestätigst mit OK auf ihrem Display.\n\nLass das PIN-Feld leer, um die beim Einrichten gespeicherte PIN zu behalten.",
+                "data": {
+                    "pin": "Bedienfeld-PIN"
+                }
+            }
+        },
+        "progress": {
+            "discovering": "Suche JURA-Kaffeemaschinen in deinem Netzwerk. Das dauert bis zu 5 Sekunden.",
+            "pairing": "Verbinde mit {host}.\n\nGeh zu deiner Kaffeemaschine — sie sollte eine „Verbinden“-Aufforderung anzeigen. Bestätige mit OK auf dem Display der Maschine.\n\nWarte bis zu 60 Sekunden.",
+            "reauth": "Prüfe, ob die Maschine unter {host} die gespeicherte Verbindung von Home Assistant noch akzeptiert. Das dauert wenige Sekunden.",
+            "reauth_pair": "Kopple erneut mit {host}.\n\nGeh zu deiner Kaffeemaschine — sie sollte eine „Verbinden“-Aufforderung anzeigen. Bestätige mit OK auf dem Display der Maschine.\n\nWarte bis zu 60 Sekunden."
+        },
+        "error": {
+            "cannot_connect": "Die Maschine ist nicht erreichbar. Prüfe, ob sie eingeschaltet ist, im selben Netzwerk hängt und die IP-Adresse stimmt.",
+            "pairing_timeout": "Die Maschine hat die Verbindung innerhalb von 60 Sekunden nicht angenommen. Bestätige die Aufforderung auf dem Display der Kaffeemaschine mit OK und versuche es erneut.",
+            "pairing_aborted": "Die Maschine hat die Kopplung abgelehnt (du hast Abbrechen gedrückt oder das Verbinden-Fenster ist abgelaufen). Versuche es erneut und drücke OK auf der Maschine.",
+            "pairing_rejected": "Die Maschine hat die Kopplungsanfrage abgelehnt. Meist bedeutet das, dass die „Verbinden“-Aufforderung nie erschienen ist — prüfe, ob die Maschine eingeschaltet und erreichbar ist.",
+            "wrong_pin": "Die Maschine verlangt eine PIN, oder die angegebene PIN ist falsch. Gehe zurück zur manuellen Einrichtung und gib die richtige PIN ein.",
+            "wrong_hash": "Die Maschine hat die Kopplung abgelehnt. Ist eine andere App wie J.O.E. mit der Maschine verbunden, schließe sie und versuche es erneut.",
+            "reauth_wrong_pin": "Die Maschine hat die PIN abgelehnt. Gib die aktuelle PIN der Maschine oben ein und sende erneut.",
+            "reauth_pairing_aborted": "Die Maschine hat eine neue Kopplung nicht angenommen. Hat sie eine „Verbinden“-Aufforderung gezeigt, sende erneut und drücke dieses Mal OK. Hat sie keine gezeigt, hält sie wahrscheinlich die alte Verbindung für diesen Verbindungsnamen: schließe jede weitere verbundene App wie J.O.E. und sende erneut. Lehnt sie weiterhin ab, entferne die Integration und füge sie neu hinzu; das erzeugt neue Entitäten.",
+            "reauth_pair_now": "Die gespeicherte Verbindung wurde abgelehnt, aber die Maschine ist erreichbar. Sende erneut: die Maschine sollte dann eine „Verbinden“-Aufforderung anzeigen — bleib daneben und bestätige mit OK auf ihrem Display.",
+            "unknown": "Unerwarteter Fehler bei der Kopplung."
+        },
+        "abort": {
+            "already_configured": "Diese Maschine ist bereits eingerichtet.",
+            "conn_id_configured": "Der Verbindungsname wird bereits von einem anderen Eintrag verwendet. Entitätsnamen leiten sich davon ab, daher kann ihn kein zweiter Eintrag teilen — auch nicht unter einer anderen Schreibweise des Hosts oder einer anderen Adresse.",
+            "reauth_successful": "Home Assistant ist wieder mit der Kaffeemaschine verbunden."
+        }
+    },
     "entity": {
         "sensor": {
             "status": {

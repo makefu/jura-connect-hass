@@ -17,7 +17,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.jura import coordinator as coordinator_module
 from custom_components.jura.backends.base import JuraBackendError
 from custom_components.jura.const import BREW_START_TIMEOUT
-from custom_components.jura.coordinator import JuraCoordinator
+from custom_components.jura.coordinator import JuraCoordinator, entry_seconds
 
 
 class FakeClock:
@@ -288,7 +288,7 @@ async def test_brew_follow_seconds_option_reaches_backend(mock_backend, fake_con
 
 def test_entry_seconds_precedence(fake_config_entry):
     fake_config_entry.data["session_cooldown_seconds"] = 5
-    assert JuraCoordinator._entry_seconds(fake_config_entry, "session_cooldown_seconds", 10.0) == 5.0
+    assert entry_seconds(fake_config_entry, "session_cooldown_seconds", 10.0) == 5.0
     fake_config_entry.options["session_cooldown_seconds"] = 20
-    assert JuraCoordinator._entry_seconds(fake_config_entry, "session_cooldown_seconds", 10.0) == 20.0
-    assert JuraCoordinator._entry_seconds(fake_config_entry, "missing_key", 10.0) == 10.0
+    assert entry_seconds(fake_config_entry, "session_cooldown_seconds", 10.0) == 20.0
+    assert entry_seconds(fake_config_entry, "missing_key", 10.0) == 10.0

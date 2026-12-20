@@ -85,9 +85,10 @@ class ConfigFlowResult(dict):
 
 # --- homeassistant.data_entry_flow ---
 class AbortFlow(Exception):
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, description_placeholders: dict | None = None) -> None:
         super().__init__(f"Flow aborted: {reason}")
         self.reason = reason
+        self.description_placeholders = description_placeholders or {}
 
 
 _make_module("homeassistant.data_entry_flow", AbortFlow=AbortFlow)
@@ -123,7 +124,10 @@ class _FakeConfigEntries:
         return self._entries[entry_id]
 
     def async_entries(self, domain: str | None = None) -> list[ConfigEntry]:
-        return list(self._entries.values())
+        entries = list(self._entries.values())
+        if domain is not None:
+            entries = [e for e in entries if getattr(e, "domain", DOMAIN) == domain]
+        return entries
 
     def async_entry_for_domain_unique_id(self, domain: str, unique_id: str) -> ConfigEntry | None:
         return next((e for e in self._entries.values() if e.unique_id == unique_id), None)
@@ -177,8 +181,10 @@ class ConfigFlow(metaclass=_ConfigFlowMeta):
         self.__dict__["_context"] = value
 
     @property
-    def source(self) -> str:
-        return self.context.get("source", "user")
+    def source(self) -> str | None:
+        # Home Assistant's FlowHandler.source is None until the flow manager
+        # sets a context source; never invent "user" for an uninitialised flow.
+        return self.context.get("source")
 
     def _get_reauth_entry(self) -> ConfigEntry:
         if self.source != "reauth":
@@ -194,8 +200,13 @@ class ConfigFlow(metaclass=_ConfigFlowMeta):
     def _abort_if_unique_id_configured(self) -> None:
         # Home Assistant raises AbortFlow; its flow manager turns that into
         # an abort result, so a step that raises it does nothing after.
+        # Ignored entries never block a new one (real HA skips them for
+        # user-sourced flows).
         unique_id = getattr(self, "_unique_id", None)
-        if unique_id is not None and self.hass.config_entries.async_entry_for_domain_unique_id(self.DOMAIN, unique_id):
+        if unique_id is None:
+            return
+        existing = self.hass.config_entries.async_entry_for_domain_unique_id(self.DOMAIN, unique_id)
+        if existing is not None and getattr(existing, "source", "user") != "ignore":
             raise AbortFlow("already_configured")
 
     def async_show_form(self, *, step_id, data_schema=None, errors=None, description_placeholders=None):
@@ -247,13 +258,23 @@ class OptionsFlowWithConfigEntry(OptionsFlow):
         return ConfigFlowResult(type="create_entry", title=title, data=data)
 
 
+# The integration's domain; ConfigEntry stubs need it before the metaclass
+# assigns cls.DOMAIN on the stub ConfigFlow below.
+DOMAIN = "jura"
+
+
 class ConfigEntry:
-    def __init__(self, entry_id="test_entry_id", data=None, options=None, unique_id=None):
+    domain = DOMAIN
+
+    def __init__(self, entry_id="test_entry_id", data=None, options=None, unique_id=None, source="user"):
         self.entry_id = entry_id
         self.title = "JURA"
         self.data = data or {}
         self.options = options or {}
         self.unique_id = unique_id
+        # Real HA entries carry their source ("user", "ignore", ...); the
+        # ignored-entry escape in _abort_if_unique_id_configured keys off it.
+        self.source = source
         # Home Assistant fills this while the entry is loaded (add_update_listener).
         self.update_listeners: list = []
         self._unload_callbacks: list = []

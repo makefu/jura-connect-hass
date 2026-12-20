@@ -17,12 +17,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from custom_components.jura import coordinator as coordinator_module
 from custom_components.jura.backends.base import JuraAuthError, JuraBackendError
-from custom_components.jura.coordinator import (
-    HANDSHAKE_STATE_OFFLINE,
-    REFUSED_PAIRING_GRACE_SECONDS,
-    REFUSED_PAIRING_MIN_ATTEMPTS,
-    JuraCoordinator,
-)
+from custom_components.jura.coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator
 
 REFUSED = JuraAuthError("handshake state WRONG_HASH")
 UNREACHABLE = JuraBackendError("connection refused")
@@ -51,11 +46,6 @@ async def refuse_at(coordinator, mock_backend, clock, *times):
     for t in times:
         clock.now = t
         await poll(coordinator)
-
-
-def test_grace_is_ten_minutes_and_three_attempts():
-    assert REFUSED_PAIRING_GRACE_SECONDS == 600
-    assert REFUSED_PAIRING_MIN_ATTEMPTS == 3
 
 
 async def test_a_refusal_is_retried_like_an_unreachable_machine(coordinator, mock_backend, clock, sample_snapshot):

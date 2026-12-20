@@ -148,7 +148,11 @@ class JuraConnectBackend(JuraBackend):
             try:
                 result = client.pair(on_user_prompt=on_prompt)
             except PairingTimeout as err:
-                raise JuraAuthError(f"pairing timed out: {err}") from err
+                # Silence, not a refusal: same invariant as _open_session.
+                # The config flow's timeout classifier keys on "timed out"
+                # in the message; JuraBackendError keeps the pair-failed
+                # screen's wording ("press OK when prompted") accurate.
+                raise JuraBackendError(f"pairing timed out: {err}") from err
             except HandshakeError as err:
                 raise JuraAuthError(f"handshake failed: {err}") from err
             except OSError as err:

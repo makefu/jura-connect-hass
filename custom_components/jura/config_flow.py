@@ -11,8 +11,13 @@ Re-authentication, started by Home Assistant when the machine refuses
 the stored pairing::
 
     reauth ─► reauth_confirm ─► reauth_progress ─► reauth_finish
-                    ▲                  │ (fail)
-                    └──────────────────┘
+                   ▲    │  (refused)      │ (fail or accepted)
+                   │    ▼                 ▼
+                   └── reauth_pair ◄──────┘ (back to the form)
+
+The stored pairing is checked first; a refusal sends the user back to the
+form (never straight to a form-less spinner) before the re-pairing stage,
+because the machine's "Connect" prompt needs a human standing by.
 
 Discovery and pairing are both background tasks shown via
 ``async_show_progress`` so the user sees a spinner and clear text while
@@ -57,7 +62,7 @@ from .const import (
     MACHINE_TYPE_NONE,
     SELECTION_MANUAL,
 )
-from .coordinator import SESSION_COOLDOWN_SECONDS, JuraCoordinator
+from .coordinator import SESSION_COOLDOWN_SECONDS, entry_seconds
 from .entity import conn_id_slug
 from .timers import CONF_WEEKDAY_TIMERS, SUPPORTED_TIMER_PROFILES
 
@@ -232,7 +237,7 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(_unique_id(self._connection))
             self._abort_if_unique_id_configured()
             if self._conn_id_configured():
-                return self.async_abort(reason="already_configured")
+                return self.async_abort(reason="conn_id_configured")
             backend = JuraConnectBackend(
                 address=self._connection[CONF_HOST],
                 port=self._connection[CONF_PORT],
@@ -381,6 +386,12 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
             # Per attempt: a mistyped PIN must not stick to a retry that
             # leaves the field empty.
             self._connection[CONF_PIN] = user_input.get(CONF_PIN) or self._stored_pin
+            # A refusal already classified in this flow: the stored pairing
+            # was checked and refused, so skip straight to the re-pairing
+            # stage instead of checking the same refused hash again.
+            if self._reauth_error == "reauth_pair_now":
+                self._reauth_error = None
+                return await self.async_step_reauth_pair()
             return await self.async_step_reauth_progress()
 
         return self.async_show_form(
@@ -391,9 +402,10 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth_progress(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """First stage: try the stored pairing, pair again only if refused."""
         if self._pair_task is None:
             self._reauth_error = None
-            self._pair_task = self.hass.async_create_task(self._async_restore_pairing())
+            self._pair_task = self.hass.async_create_task(self._async_check_stored_pairing())
 
         if not self._pair_task.done():
             return self.async_show_progress(
@@ -413,39 +425,90 @@ class JuraConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.warning("re-authenticating with %s failed: %s", self._connection[CONF_HOST], exc)
             return self.async_show_progress_done(next_step_id="reauth_confirm")
 
+        if task.result():
+            # The stored pairing still works: no walk to the machine needed.
+            return self.async_show_progress_done(next_step_id="reauth_finish")
+
+        # Refused, but not unreachable. Re-pairing waits for the machine's
+        # "Connect" prompt, so send the user back to the form first: a
+        # form-less spinner step would hide the moment to press OK.
+        self._reauth_error = "reauth_pair_now"
+        return self.async_show_progress_done(next_step_id="reauth_confirm")
+
+    async def async_step_reauth_pair(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Second stage: pair again, reached only via the reauth_confirm form."""
+        if self._pair_task is None:
+            self._reauth_error = None
+            self._pair_task = self.hass.async_create_task(self._async_pair_again())
+
+        if not self._pair_task.done():
+            return self.async_show_progress(
+                step_id="reauth_pair",
+                progress_action="reauth_pair",
+                progress_task=self._pair_task,
+                description_placeholders={"host": self._connection[CONF_HOST]},
+            )
+
+        task = self._pair_task
+        self._pair_task = None
+
+        exc = task.exception()
+        if exc is not None:
+            self._classify_pair_error(exc)
+            code = _REAUTH_ERRORS.get(self._last_error_code, self._last_error_code)
+            if code == "reauth_pairing_aborted":
+                # The stored hash is still refused; a failed pair attempt
+                # (e.g. a Cancel press) must not send the user back to a
+                # re-check of it. Keep asking them to pair.
+                code = "reauth_pair_now"
+            self._reauth_error = code
+            _LOGGER.warning("re-pairing with %s failed: %s", self._connection[CONF_HOST], exc)
+            return self.async_show_progress_done(next_step_id="reauth_confirm")
+
         self._auth_hash = task.result()
         return self.async_show_progress_done(next_step_id="reauth_finish")
 
-    async def _async_restore_pairing(self) -> str:
-        """Return an auth hash the machine accepts, pairing again only if needed.
-
-        A refused handshake does not prove the pairing is gone, so the stored
-        hash is tried first. Only an explicit refusal leads to a new pairing;
-        an unreachable or silent machine raises instead.
-        """
-        backend = JuraConnectBackend(
+    def _make_reauth_backend(self) -> JuraConnectBackend:
+        return JuraConnectBackend(
             address=self._connection[CONF_HOST],
             port=self._connection[CONF_PORT],
             pin=self._connection[CONF_PIN],
             conn_id=self._connection[CONF_CONN_ID],
             auth_hash=self._auth_hash,
         )
-        # Wi-Fi Connect may reset a session opened right after the previous
-        # one closed. Leave it the coordinator's quiet period after each
-        # session here, including the last: the entry reloaded on success
-        # polls straight away, and its new coordinator does not know about
-        # this flow's sessions.
-        quiet = JuraCoordinator._entry_seconds(
-            self._get_reauth_entry(), CONF_SESSION_COOLDOWN_SECONDS, SESSION_COOLDOWN_SECONDS
-        )
+
+    def _reauth_quiet_period(self) -> float:
+        """The dongle's quiet period for this flow's sessions.
+
+        Wi-Fi Connect may reset a session opened right after the previous
+        one closed. Every session here is followed by it, including the
+        last: the entry reloaded on success polls straight away, and its
+        new coordinator does not know about this flow's sessions.
+        """
+        return entry_seconds(self._get_reauth_entry(), CONF_SESSION_COOLDOWN_SECONDS, SESSION_COOLDOWN_SECONDS)
+
+    async def _async_check_stored_pairing(self) -> bool:
+        """True if the stored pairing is still accepted; False on a refusal.
+
+        A refused handshake does not prove the pairing is gone, so the stored
+        hash is tried first. Only an explicit refusal leads to a new pairing;
+        an unreachable or silent machine raises instead.
+        """
+        backend = self._make_reauth_backend()
+        quiet = self._reauth_quiet_period()
         try:
             await backend.check_pairing()
         except JuraAuthError as err:
             _LOGGER.info("%s still refuses the stored pairing (%s); pairing again", self._connection[CONF_HOST], err)
-        else:
             await _sleep(quiet)
-            return self._auth_hash
+            return False
+        await _sleep(quiet)
+        return True
 
+    async def _async_pair_again(self) -> str:
+        """Run a fresh pairing, with the dongle's quiet periods around it."""
+        backend = self._make_reauth_backend()
+        quiet = self._reauth_quiet_period()
         await _sleep(quiet)
         new_hash = await backend.pair()
         await _sleep(quiet)
@@ -557,7 +620,4 @@ class JuraOptionsFlow(OptionsFlowWithConfigEntry):
         return self.async_show_form(step_id="init", data_schema=schema)
 
     def _current_seconds(self, key: str, default: float) -> float:
-        options = self.config_entry.options or {}
-        if key in options:
-            return float(options[key])
-        return float(self.config_entry.data.get(key, default))
+        return entry_seconds(self.config_entry, key, default)

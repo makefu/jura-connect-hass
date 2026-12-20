@@ -168,7 +168,7 @@ def test_strings_and_en_mirror_match(strings, en):
     assert strings["config"] == en["config"]
 
 
-@pytest.mark.parametrize("name", ["strings.json", "translations/en.json"])
+@pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_reauth_flow_is_worded(name):
     """Every screen of the re-authentication flow needs text; HA shows raw keys otherwise."""
     config = _load(name)["config"]
@@ -177,9 +177,12 @@ def test_reauth_flow_is_worded(name):
     assert "{host}" in confirm["description"]
     assert confirm["data"]["pin"]
     assert "{host}" in config["progress"]["reauth"]
+    assert "{host}" in config["progress"]["reauth_pair"]
     assert config["abort"]["reauth_successful"]
+    assert config["abort"]["conn_id_configured"]
     assert config["error"]["reauth_wrong_pin"]
     assert config["error"]["reauth_pairing_aborted"]
+    assert config["error"]["reauth_pair_now"]
 
 
 @pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])

@@ -203,6 +203,18 @@ def weekday_timers_enabled(entry: ConfigEntry) -> bool:
     return entry.data.get(CONF_MACHINE_TYPE) in SUPPORTED_TIMER_PROFILES and options.get(CONF_WEEKDAY_TIMERS) is True
 
 
+def entry_seconds(config_entry: ConfigEntry, key: str, default: float) -> float:
+    """A user-tunable duration from entry options, falling back to entry data.
+
+    Shared by the coordinator and the config / options flows so all of them
+    read the same value with the same precedence.
+    """
+    options = getattr(config_entry, "options", None) or {}
+    if key in options:
+        return float(options[key])
+    return float(config_entry.data.get(key, default))
+
+
 class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
     """Polls one Jura machine and serves snapshots to entities."""
 
@@ -289,10 +301,10 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
         # over entry.data); read once at setup, changes reload the entry.
         self._session_lock = asyncio.Lock()
         self._last_session_end: float | None = None
-        self.session_cooldown_seconds = self._entry_seconds(
+        self.session_cooldown_seconds = entry_seconds(
             config_entry, CONF_SESSION_COOLDOWN_SECONDS, SESSION_COOLDOWN_SECONDS
         )
-        self.brew_follow_seconds = self._entry_seconds(config_entry, CONF_BREW_FOLLOW_SECONDS, FOLLOW_BREW_SECONDS)
+        self.brew_follow_seconds = entry_seconds(config_entry, CONF_BREW_FOLLOW_SECONDS, FOLLOW_BREW_SECONDS)
         # Consecutive offline-classified poll failures; see OFFLINE_TOLERANCE.
         self._consecutive_offline = 0
         # True while a followed brew holds the session; suppresses offline
@@ -309,13 +321,6 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
         # REFUSED_PAIRING_GRACE_SECONDS.
         self._refused_since: float | None = None
         self._refusals = 0
-
-    @staticmethod
-    def _entry_seconds(config_entry: ConfigEntry, key: str, default: float) -> float:
-        options = getattr(config_entry, "options", None) or {}
-        if key in options:
-            return float(options[key])
-        return float(config_entry.data.get(key, default))
 
     @staticmethod
     def _load_brew_profile(config_entry: ConfigEntry) -> MachineProfile | None:
@@ -435,9 +440,11 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 # Hide stale controls until a poll obtains a fresh block.
                 if self.data is not None:
                     self.async_set_updated_data(dataclasses.replace(self.data, timers={}))
-                if isinstance(err, asyncio.CancelledError):
-                    raise
                 if isinstance(err, JuraAuthError):
+                    # Deliberately exempt from the poll path's refusal grace:
+                    # the user is watching this write right now, so asking to
+                    # re-authenticate immediately is honest feedback, not a
+                    # premature give-up. See _pairing_refused_for_good.
                     raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
@@ -843,6 +850,9 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                     allow_destructive=allow_destructive,
                 )
         except JuraAuthError as err:
+            # No refusal grace here: the user is watching this command right
+            # now, so an immediate re-authenticate request is honest feedback.
+            # The grace exists for unattended polls.
             raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
         except JuraBackendError as err:
             raise UpdateFailed(f"backend error: {err}") from err
@@ -929,6 +939,9 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 finally:
                     self._follow_brew_active = False
         except JuraAuthError as err:
+            # No refusal grace here: the user is watching this brew right now,
+            # so an immediate re-authenticate request is honest feedback. The
+            # grace below exists for unattended polls.
             raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
         except JuraBrewNotStartedError as err:
             await self.async_request_refresh()
@@ -977,6 +990,9 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
             async with self._machine_session():
                 new_hex = await self.backend.write_setting(name, value)
         except JuraAuthError as err:
+            # No refusal grace here: the user is watching this write right now,
+            # so an immediate re-authenticate request is honest feedback. The
+            # grace below exists for unattended polls.
             raise ConfigEntryAuthFailed(f"authentication failed: {err}") from err
         except JuraBackendError as err:
             raise UpdateFailed(f"backend error: {err}") from err

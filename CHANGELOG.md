@@ -6,6 +6,51 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
 
+## [1.10.0] - 2026-12-20
+
+### Added
+
+- **Re-authentication flow** ([#33](https://github.com/makefu/jura-connect-hass/pull/33),
+  gregvirgin): when the machine refuses Home Assistant's stored pairing and
+  keeps refusing it, Home Assistant now asks to reconnect instead of leaving
+  the entry stuck. The flow first retries the stored pairing — a refusal can
+  be temporary — and only pairs again when the machine still refuses. The
+  re-pairing waits for the user on the form, so the machine's "Connect"
+  prompt is never missed behind a spinner. An optional PIN field covers a
+  changed PIN; left empty, the stored PIN is kept. German translations for
+  the whole setup and reauth flow.
+- A duplicate **connection name** aborts setup before pairing, under any
+  host spelling or address, with its own message (`conn_id_configured`):
+  entity unique IDs are derived from the connection name alone.
+
+### Fixed
+
+- One refused handshake (`@hp5:01`, WRONG_HASH) stopped polling for good
+  ([#32](https://github.com/makefu/jura-connect-hass/issues/32)). WRONG_HASH
+  cannot tell a forgotten pairing from a stale or briefly refused one, so a
+  refusal is now handled like an unreachable machine: the connectivity
+  sensor turns off, polling continues, and re-authentication is requested
+  only after at least 3 refusals over at least 10 minutes with no successful
+  poll in between. Switched-off periods do not reset the count.
+- A silent handshake (dongle accepts the connection but never answers) was
+  reported as a refusal and counted toward re-authentication; it is now an
+  unreachable machine, on every session path.
+- A refusal during setup loads the entry offline instead of failing setup,
+  because each setup retry would restart the grace period.
+
+## [1.9.0] - 2026-12-20
+
+### Added
+
+- **Clock synchronization** for the GIGA 6 (`EF566`) and GIGA 10
+  (`EF1065`) ([#36](https://github.com/makefu/jura-connect-hass/pull/36),
+  martins-netizen): set the machine's clock from Home Assistant's local
+  time, once via a *Synchronize clock* button or automatically whenever
+  the machine is ready, under **Configure → Advanced settings → Clock
+  synchronization**. Corrections are reported as notifications; a clock
+  entity sensor exposes the last check.
+
+
 ## [1.8.0] - 2026-12-20
 
 ### Added

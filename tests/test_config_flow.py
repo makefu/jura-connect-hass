@@ -208,7 +208,7 @@ async def test_the_same_connection_name_under_another_host_aborts_before_pairing
         )
 
     assert result["type"] == "abort"
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "conn_id_configured"
     factory.assert_not_called()
 
 
@@ -436,16 +436,25 @@ def _reauth_backend(*, check=None, pair="b" * 64) -> MagicMock:
     return backend
 
 
-async def _drive_reauth(flow, backend, user_input=None):
-    """Submit the confirm form and run the progress step to completion."""
+async def _drive_reauth(flow, backend, user_input=None, pair_step="reauth_progress"):
+    """Submit the confirm form and run one progress step to completion."""
     with patch("custom_components.jura.config_flow.JuraConnectBackend", return_value=backend) as factory:
         progress = await flow.async_step_reauth_confirm(user_input if user_input is not None else {})
         assert progress["type"] == "progress"
-        assert progress["step_id"] == "reauth_progress"
+        assert progress["step_id"] == pair_step
         with contextlib.suppress(Exception):
             await progress["progress_task"]
-        done = await flow.async_step_reauth_progress()
+        done = await getattr(flow, f"async_step_{pair_step}")()
     assert done["type"] == "progress_done"
+    return factory, done
+
+
+async def _drive_full_reauth(flow, backend, user_input=None):
+    """Run the whole flow: confirm -> check -> (form) -> pair -> finish."""
+    factory, done = await _drive_reauth(flow, backend, user_input)
+    if done["next_step_id"] == "reauth_confirm":
+        # Refusal: the form comes back; its submit runs the pair stage.
+        _, done = await _drive_reauth(flow, backend, {}, pair_step="reauth_pair")
     return factory, done
 
 
@@ -495,7 +504,16 @@ async def test_reauth_pairs_again_when_the_machine_still_refuses(reauth_flow, fa
     await reauth_flow.async_step_reauth(fake_config_entry.data)
     backend = _reauth_backend(check=REFUSED, pair="b" * 64)
 
+    # Stage 1: the stored hash is refused. The flow goes back to the form
+    # (never straight to a spinner) so the user can stand by the machine's
+    # "Connect" prompt.
     _, done = await _drive_reauth(reauth_flow, backend)
+    assert done["next_step_id"] == "reauth_confirm"
+    form = await reauth_flow.async_step_reauth_confirm()
+    assert form["errors"] == {"base": "reauth_pair_now"}
+
+    # Stage 2: submitting pairs again.
+    _, done = await _drive_reauth(reauth_flow, backend, {}, pair_step="reauth_pair")
     result = await reauth_flow.async_step_reauth_finish()
 
     assert done["next_step_id"] == "reauth_finish"
@@ -545,12 +563,12 @@ async def test_reauth_keeps_the_dongle_quiet_between_sessions(
     backend = _reauth_backend(check=check, pair=pair)
     await reauth_flow.async_step_reauth(fake_config_entry.data)
 
-    await _drive_reauth(reauth_flow, backend)
-
     if stored_accepted:
+        await _drive_reauth(reauth_flow, backend)
         assert events == ["check", ("sleep", gap)]
     else:
-        assert events == ["check", ("sleep", gap), "pair", ("sleep", gap)]
+        await _drive_full_reauth(reauth_flow, backend)
+        assert events == ["check", ("sleep", gap), ("sleep", gap), "pair", ("sleep", gap)]
 
 
 @pytest.mark.parametrize(
@@ -577,7 +595,7 @@ async def test_reauth_retry_with_the_pin_left_empty_uses_the_stored_pin(reauth_f
     fake_config_entry.data[CONF_PIN] = "1234"
     await reauth_flow.async_step_reauth(fake_config_entry.data)
     wrong_pin = JuraAuthError("pairing rejected: WRONG_PIN")
-    await _drive_reauth(
+    await _drive_full_reauth(
         reauth_flow,
         _reauth_backend(check=JuraAuthError("handshake state WRONG_PIN"), pair=wrong_pin),
         {CONF_PIN: "9999"},
@@ -594,9 +612,10 @@ async def test_reauth_retry_with_the_pin_left_empty_uses_the_stored_pin(reauth_f
     ("check", "pair", "expected_code"),
     [
         (REFUSED, JuraAuthError("pairing timed out: no @hp4/@hp5 reply within 60.0s"), "pairing_timeout"),
-        # Not the setup text ("you pressed Cancel"): a dongle may refuse to pair
-        # again under a connection name it still holds, without any prompt.
-        (REFUSED, JuraAuthError("pairing rejected: ABORTED"), "reauth_pairing_aborted"),
+        # Not the setup text ("you pressed Cancel"): a refused stored hash
+        # keeps the pair-now instruction, so the user tries pairing again
+        # instead of re-checking the hash they already know is refused.
+        (REFUSED, JuraAuthError("pairing rejected: ABORTED"), "reauth_pair_now"),
         # Not the setup flow's "go back to manual setup": the PIN field is right here.
         (JuraAuthError("handshake state WRONG_PIN"), JuraAuthError("pairing rejected: WRONG_PIN"), "reauth_wrong_pin"),
         (JuraBackendError("I/O error talking to machine: [Errno 61] Connection refused"), None, "cannot_connect"),
@@ -610,7 +629,11 @@ async def test_reauth_failure_returns_to_the_form_with_the_reason(
     await reauth_flow.async_step_reauth(fake_config_entry.data)
     backend = _reauth_backend(check=check, pair=pair)
 
-    _, done = await _drive_reauth(reauth_flow, backend)
+    if expected_code == "cannot_connect":
+        # The stored-hash check itself fails; no re-pairing is attempted.
+        _, done = await _drive_reauth(reauth_flow, backend)
+    else:
+        _, done = await _drive_full_reauth(reauth_flow, backend)
     form = await reauth_flow.async_step_reauth_confirm()
 
     assert done["next_step_id"] == "reauth_confirm"
@@ -624,10 +647,26 @@ async def test_reauth_failure_returns_to_the_form_with_the_reason(
 
 
 async def test_reauth_can_be_retried_after_a_failure(reauth_flow, fake_config_entry):
+    """A failed pair stage leaves the flow able to try again."""
     await reauth_flow.async_step_reauth(fake_config_entry.data)
-    await _drive_reauth(reauth_flow, _reauth_backend(check=REFUSED, pair=JuraAuthError("pairing rejected: ABORTED")))
+    # Stage 1 refuses -> back to the form.
+    _, done = await _drive_reauth(reauth_flow, _reauth_backend(check=REFUSED))
+    assert done["next_step_id"] == "reauth_confirm"
+    # Stage 2 fails on the machine -> back to the form again. The stored
+    # pairing was already refused, so submitting goes straight to pairing.
+    _, done = await _drive_reauth(
+        reauth_flow,
+        _reauth_backend(check=REFUSED, pair=JuraAuthError("pairing rejected: ABORTED")),
+        {},
+        pair_step="reauth_pair",
+    )
+    assert done["next_step_id"] == "reauth_confirm"
 
-    _, done = await _drive_reauth(reauth_flow, _reauth_backend(check=REFUSED, pair="c" * 64))
+    # Third submit: the pair-now instruction survived the failed attempt,
+    # so this goes straight to the pair stage without re-checking.
+    _, done = await _drive_reauth(
+        reauth_flow, _reauth_backend(check=REFUSED, pair="c" * 64), {}, pair_step="reauth_pair"
+    )
     result = await reauth_flow.async_step_reauth_finish()
 
     assert done["next_step_id"] == "reauth_finish"

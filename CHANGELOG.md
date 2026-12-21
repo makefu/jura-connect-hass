@@ -5,6 +5,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Added
+
+- The NixOS VM test now boots a real Home Assistant with a
+  `jura_connect.simulator` machine on `127.0.0.1:51515` and a pre-seeded
+  config entry (EF566, clock sync, weekday timers). It gates on the entity
+  registry, catching platform-setup regressions like the 1.10.0 clock-sensor
+  crash that unit-test stubs hide.
+- README **Tested machines** table (S8 EB, Z10, GIGA 6) and a PR template
+  listing the test gates.
 
 ## [1.10.1] - 2026-12-20
 

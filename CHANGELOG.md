@@ -5,6 +5,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.10.2] - 2026-12-21
+
+### Changed
+
+- The weekday timer controls keep showing the last schedule read from the
+  machine through a failed poll, like every other entity under **Retain
+  last values when offline**, instead of going unavailable for a minute
+  about a dozen times a day
+  ([#38](https://github.com/makefu/jura-connect-hass/pull/38), pdecat).
+  Changes are still refused until a poll succeeds again with the machine
+  answering (and none is running), and a write that could not be confirmed
+  still hides them until the next complete read.
+- The **Tested machines** table gains the GIGA 10 (`EF1065`), tested by
+  pdecat: pairing, status/alerts and the weekday switch-on timers, kept on
+  display through failed polls and nights offline.
+
 ## [Unreleased]
 
 ### Added
@@ -16,15 +32,6 @@ version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   crash that unit-test stubs hide.
 - README **Tested machines** table (S8 EB, Z10, GIGA 6) and a PR template
   listing the test gates.
-
-### Changed
-
-- The weekday timer controls keep showing the last schedule read from the
-  machine through a failed poll, like every other entity under **Retain
-  last values when offline**, instead of going unavailable for a minute
-  about a dozen times a day. Changes are still refused until a poll
-  succeeds again, and a write that could not be confirmed still hides them
-  until the next complete read.
 
 ## [1.10.1] - 2026-12-20
 

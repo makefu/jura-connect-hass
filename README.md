@@ -94,9 +94,9 @@ before relying on the schedule.
 
 Like the other entities, the timer controls keep showing the last schedule
 read from the machine through failed polls (see *Retain last values when
-offline* below). Changes are refused until a poll succeeds again, and after a
-write that could not be confirmed the controls stay unavailable until the
-next complete read.
+offline* below). Changes are refused until a poll succeeds again with the
+machine answering (and none is running), and after a write that could not
+be confirmed the controls stay unavailable until the next complete read.
 
 ### GIGA 6 and GIGA 10 clock synchronization
 

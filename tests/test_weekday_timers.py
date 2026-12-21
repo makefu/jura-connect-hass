@@ -231,8 +231,9 @@ async def test_failed_poll_keeps_showing_the_last_read_but_refuses_changes():
     assert switch.is_on is False and clock.native_value == time(6, 30)
 
 
-async def test_offline_timer_controls_follow_the_retain_option():
-    c, _, clock, switch = await timer_controls(timer_entry(retain=False))
+@pytest.mark.parametrize("retain,expected_available", [(True, True), (False, False)])
+async def test_offline_timer_controls_follow_the_retain_option(retain, expected_available):
+    c, _, clock, switch = await timer_controls(timer_entry(retain=retain))
     c.last_poll_success = False
     c.data = dataclasses.replace(c.data, handshake_state=HANDSHAKE_STATE_OFFLINE)
-    assert not clock.available and not switch.available
+    assert clock.available is expected_available and switch.available is expected_available

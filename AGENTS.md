@@ -90,7 +90,14 @@ pueue follow <task-id> | tail -n 20
 ```
 
 Boots a NixOS VM with Home Assistant + this custom component installed and
-asserts HA loads it without import errors.
+a `jura_connect.simulator.Simulator` standing in for the coffee machine on
+`127.0.0.1:51515`. A pre-seeded config entry (`machine_type` EF566, clock
+sync manual, weekday timers on, pre-paired auth hash matching the
+simulator) drives the whole integration end-to-end. The test asserts the
+clock sensors and the connectivity sensor reach the entity registry — the
+1.9.0/1.10.0 regression surface — and that no platform setup raised. The
+journal only carries WARNING+, so gate on the entity registry, not on
+INFO log lines like "Setting up jura".
 
 ## Linting and Formatting
 

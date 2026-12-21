@@ -442,6 +442,21 @@ action:
 (Exact entity_id slugs depend on your machine's host / conn-id — check
 the device page after setup.)
 
+## Tested machines
+
+Machines the integration was exercised on — hardware, firmware and what was
+covered. Adding your machine (and PR'ing the README) keeps the profile
+coverage honest.
+
+| Machine | EF code | Firmware / dongle | Verified |
+| --- | --- | --- | --- |
+| JURA S8 EB ("Kaffeebert") | `EF1091` | WiFi dongle TT237W | Pairing + re-pairing, status/alerts, brew controls and per-drink buttons, machine settings incl. water hardness (`number.*`), counters and percentages, offline behaviour, session-reset handling. Maintainer's daily driver. |
+| JURA Z10 | — | WiFi dongle | ~25 drinks, hidden brew buttons, session reset after close (PROTOCOL.md §4.5). |
+| JURA GIGA 6 | `EF566` | — | Brew-parameter endpoints (left:right physically verified), weekday switch-on timers, clock synchronisation (one-off + automatic). |
+
+Anything else from the 89 bundled profiles is covered by the profile XML and
+the `jura_connect.simulator`-based VM test, but not yet on real hardware.
+
 ## Development
 
 See [AGENTS.md](AGENTS.md) for the full development guide. TL;DR:

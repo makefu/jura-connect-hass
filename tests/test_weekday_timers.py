@@ -1,5 +1,6 @@
 """Weekday timer safety and real wire round trips."""
 
+import dataclasses
 from datetime import UTC, time
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,8 +11,8 @@ from jura_connect.simulator import SimulatorConfig, run_in_thread
 
 from custom_components.jura.backends.base import JuraBackendError, MachineSnapshot
 from custom_components.jura.backends.jura import JuraConnectBackend
-from custom_components.jura.const import CONF_CONN_ID, CONF_HOST, CONF_MACHINE_TYPE
-from custom_components.jura.coordinator import JuraCoordinator, weekday_timers_enabled
+from custom_components.jura.const import CONF_CONN_ID, CONF_HOST, CONF_MACHINE_TYPE, CONF_RETAIN_WHEN_OFFLINE
+from custom_components.jura.coordinator import HANDSHAKE_STATE_OFFLINE, JuraCoordinator, weekday_timers_enabled
 from custom_components.jura.switch import WeekdayTimerSwitch
 from custom_components.jura.time import WeekdayTimerTime
 from custom_components.jura.timers import CONF_WEEKDAY_TIMERS, TIMER_SLOTS, TimerSlot, TimerUpdate
@@ -34,10 +35,10 @@ RAW = dict(
 )
 
 
-def timer_entry(model="EF566", enabled=True):
+def timer_entry(model="EF566", enabled=True, retain=True):
     return ConfigEntry(
         data={CONF_HOST: "127.0.0.1", CONF_CONN_ID: "giga", CONF_MACHINE_TYPE: model},
-        options={CONF_WEEKDAY_TIMERS: enabled, "session_cooldown_seconds": 0},
+        options={CONF_WEEKDAY_TIMERS: enabled, "session_cooldown_seconds": 0, CONF_RETAIN_WHEN_OFFLINE: retain},
     )
 
 
@@ -183,7 +184,55 @@ async def test_staged_time_survives_reload_and_invalidates_stale_snapshot():
     with pytest.raises(HomeAssistantError, match="timer_unavailable"):
         await switch.async_turn_on()
 
-    # A plain failed poll (pdecat: ~11x/day on real hardware) also flips the
-    # timer controls unavailable until a fresh, complete timer read succeeds.
+    # The cleared block stays hidden through a failed poll on top: only a
+    # fresh, complete timer read brings the controls back.
     c.last_poll_success = False
+    assert not clock.available and not switch.available
+
+
+async def timer_controls(entry):
+    backend = MagicMock()
+    backend.update_timer = AsyncMock()
+    c = JuraCoordinator(MagicMock(), entry, backend=backend)
+    await c.async_load_timer_times()
+    c.data = snapshot({slot: TimerSlot.parse(raw) for slot, raw in RAW.items()})
+    c.last_poll_success = True
+    c.last_update_success = True
+    clock, switch = WeekdayTimerTime(c, entry, "monday"), WeekdayTimerSwitch(c, entry, "monday")
+    c.async_add_listener(clock._handle_coordinator_update)
+    c.async_add_listener(switch._handle_coordinator_update)
+    return c, backend, clock, switch
+
+
+async def test_failed_poll_keeps_showing_the_last_read_but_refuses_changes():
+    # A failed poll keeps the previous snapshot, timer block included
+    # (pdecat saw ~11 a day on a GIGA 10). The controls keep showing it like
+    # every other entity, and only writes wait for a fresh read.
+    c, backend, clock, switch = await timer_controls(timer_entry())
+    assert switch.is_on and clock.native_value == time(6, 30)
+    c.last_poll_success = False
+    assert clock.available and switch.available
+    assert switch.is_on and clock.native_value == time(6, 30)
+    with pytest.raises(HomeAssistantError, match="timer_unavailable"):
+        await switch.async_turn_off()
+    with pytest.raises(HomeAssistantError, match="timer_unavailable"):
+        await clock.async_set_value(time(6, 45))
+    backend.update_timer.assert_not_awaited()
+
+    # Past the tolerated blips the snapshot turns OFFLINE, still holding the block.
+    c.data = dataclasses.replace(c.data, handshake_state=HANDSHAKE_STATE_OFFLINE)
+    assert clock.available and switch.available
+
+    c.last_poll_success = True
+    c.data = dataclasses.replace(c.data, handshake_state="CORRECT")
+    backend.update_timer.return_value = TimerUpdate({**c.data.timers, "14": TimerSlot(None, None)}, time(6, 30))
+    await switch.async_turn_off()
+    backend.update_timer.assert_awaited_once_with("14", "disable", None)
+    assert switch.is_on is False and clock.native_value == time(6, 30)
+
+
+async def test_offline_timer_controls_follow_the_retain_option():
+    c, _, clock, switch = await timer_controls(timer_entry(retain=False))
+    c.last_poll_success = False
+    c.data = dataclasses.replace(c.data, handshake_state=HANDSHAKE_STATE_OFFLINE)
     assert not clock.available and not switch.available

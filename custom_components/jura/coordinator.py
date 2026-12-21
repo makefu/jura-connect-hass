@@ -398,16 +398,25 @@ class JuraCoordinator(DataUpdateCoordinator[MachineSnapshot]):
                 )
 
     @property
-    def weekday_timers_available(self) -> bool:
+    def weekday_timers_known(self) -> bool:
+        """A complete timer block is on hand to show, fresh or kept through a failed poll.
+
+        A failed poll keeps the previous snapshot, so the block it holds is
+        still the last one read from the machine. A write that could not be
+        confirmed clears it, because that write may have reached the machine.
+        """
         snapshot = self.data
+        return bool(self.timers_enabled and snapshot is not None and snapshot.timers.keys() == set(TIMER_SLOTS))
+
+    @property
+    def weekday_timers_available(self) -> bool:
+        """Writes need the block from the latest poll, which must have succeeded, and no clock sync running."""
         return bool(
-            self.timers_enabled
+            self.weekday_timers_known
             and self._clock_sync_task is None
             and self.last_poll_success
             and self.last_update_success
-            and snapshot is not None
-            and snapshot.handshake_state == "CORRECT"
-            and snapshot.timers.keys() == set(TIMER_SLOTS)
+            and self.data.handshake_state == "CORRECT"
         )
 
     async def update_weekday_timer(self, slot: str, action: TimerAction, value: local_time | None = None) -> None:

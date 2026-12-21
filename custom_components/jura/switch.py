@@ -36,7 +36,9 @@ class WeekdayTimerSwitch(JuraEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.weekday_timers_available
+        # Shown like every other entity, last read kept through a failed
+        # poll. Changes still wait for a fresh read in update_weekday_timer.
+        return super().available and self.coordinator.weekday_timers_known
 
     def _update_value(self) -> None:
         snapshot = self.coordinator.data

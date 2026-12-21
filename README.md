@@ -459,6 +459,7 @@ coverage honest.
 | JURA S8 EB ("Kaffeebert") | `EF1091` | WiFi dongle TT237W | Pairing + re-pairing, status/alerts, brew controls and per-drink buttons, machine settings incl. water hardness (`number.*`), counters and percentages, offline behaviour, session-reset handling. Maintainer's daily driver. |
 | JURA Z10 | — | WiFi dongle | ~25 drinks, hidden brew buttons, session reset after close (PROTOCOL.md §4.5). |
 | JURA GIGA 6 | `EF566` | — | Brew-parameter endpoints (left:right physically verified), weekday switch-on timers, clock synchronisation (one-off + automatic). |
+| JURA GIGA 10 (EA) | `EF1065` | — | Pairing and re-pairing, status and alerts, weekday switch-on timers (set, enable and disable, each read back from the machine, daily switch-on from HA), timers kept on display through failed polls and nights offline. |
 
 Anything else from the 89 bundled profiles is covered by the profile XML and
 the `jura_connect.simulator`-based VM test, but not yet on real hardware.

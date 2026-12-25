@@ -34,6 +34,9 @@ async def async_setup_entry(
     try:
         from jura_connect import load_profile
     except ImportError:  # pragma: no cover
+        # Never silent: a library regression would otherwise just drop
+        # every number entity with no clue why. jura-connect#32.
+        _LOGGER.exception("jura_connect import failed; skipping number setup")
         return
     try:
         profile = load_profile(machine_type)

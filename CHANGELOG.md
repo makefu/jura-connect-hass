@@ -5,6 +5,20 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 version follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.10.3] - 2026-12-25
+
+### Fixed
+
+- Setup failed with `Error calling jura CONFIG_SCHEMA - 'NoneType'
+  object is not callable` on `jura_connect` 0.16.1
+  ([makefu/jura-connect#32](https://github.com/makefu/jura-connect/issues/32)):
+  the library dropped the `KIND_WATER_AMOUNT` re-export, and the
+  integration's `except ImportError` swallowed the resulting
+  `ImportError`, leaving `CONFIG_SCHEMA` unset. The library is fixed in
+  `jura_connect` 0.16.2 and the requirement floor is raised to it; the
+  `ImportError` handlers now log the real traceback instead of failing
+  silently.
+
 ## [1.10.2] - 2026-12-21
 
 ### Changed

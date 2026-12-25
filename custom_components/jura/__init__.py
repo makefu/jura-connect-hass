@@ -32,6 +32,10 @@ try:
 
     _HAS_HOMEASSISTANT = True
 except ImportError:
+    # Never swallow this silently: a library regression (e.g. a dropped
+    # re-export) would otherwise surface much later as a cryptic
+    # "'NoneType' object is not callable" from CONFIG_SCHEMA. jura-connect#32.
+    _LOGGER.exception("jura integration imports failed; check the jura_connect requirement")
     _HAS_HOMEASSISTANT = False
 
 
